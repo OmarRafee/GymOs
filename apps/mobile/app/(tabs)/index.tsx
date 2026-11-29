@@ -6,7 +6,7 @@ import { useSession } from '@/lib/session';
 import { Action, Card, Message, Page, Title, colors, ui } from '@/lib/ui';
 
 type Member = { id: string; first_name: string; last_name: string; member_number: string; status: string; home_branch_id: string | null };
-type Occupancy = { inside_count: number; capacity: number | null };
+type Occupancy = { inside_count: number; capacity: number | null; captured_at: string };
 
 export default function Home() {
   const { session } = useSession();
@@ -35,7 +35,7 @@ export default function Home() {
       supabase.from('memberships').select('status,starts_at,ends_at,freeze_until,membership_plans(name)')
         .eq('member_id', row.id).order('ends_at', { ascending: false }).limit(1).maybeSingle(),
       row.home_branch_id
-        ? supabase.from('occupancy_snapshots').select('inside_count,capacity').eq('branch_id', row.home_branch_id)
+        ? supabase.from('occupancy_snapshots').select('inside_count,capacity,captured_at').eq('branch_id', row.home_branch_id)
           .order('captured_at', { ascending: false }).limit(1).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
     ]);
@@ -68,12 +68,12 @@ export default function Home() {
       <Card dark>
         <View style={ui.row}>
           <Text style={ui.label}>YOUR GYM RIGHT NOW</Text>
-          <Text style={styles.openStatus}>● LIVE</Text>
+          <Text style={styles.openStatus}>{occupancy ? 'LAST REPORTED' : 'NO LIVE DATA'}</Text>
         </View>
         <Text style={styles.bigNumber}>{occupancy?.inside_count ?? '—'} <Text style={styles.capacityText}>/ {occupancy?.capacity ?? '—'} members</Text></Text>
         <View style={styles.meter}><View style={[styles.meterFill, { width: `${occupancyPercent ?? 0}%` }]} /></View>
         <View style={ui.row}>
-          <Text style={ui.muted}>{occupancyPercent === null ? 'Live occupancy is not available yet' : 'Current club occupancy'}</Text>
+          <Text style={ui.muted}>{occupancy?.captured_at ? `Last updated ${new Date(occupancy.captured_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Live occupancy is not available yet'}</Text>
           <Text style={styles.limeText}>{occupancyPercent === null ? '—' : `${occupancyPercent}% busy`}</Text>
         </View>
       </Card>
@@ -93,8 +93,8 @@ export default function Home() {
 
       <View style={ui.row}><Text style={styles.sectionTitle}>QUICK ACCESS</Text><Text style={styles.limeText}>MEMBER SERVICES</Text></View>
       <View style={styles.grid}>
-        <Link href="/(tabs)/card" asChild><Pressable style={styles.quickTile}><Text style={styles.quickIcon}>▣</Text><Text style={styles.quickTitle}>Digital pass</Text><Text style={ui.muted}>Your member QR card</Text></View></Link>
-        <Link href="/inbody" asChild><View style={styles.quickTile}><Text style={styles.quickIcon}>◉</Text><Text style={styles.quickTitle}>Body progress</Text><Text style={ui.muted}>InBody measurements</Text></View></Link>
+        <Link href="/(tabs)/card" asChild><Pressable style={styles.quickTile}><Text style={styles.quickIcon}>▣</Text><Text style={styles.quickTitle}>Digital pass</Text><Text style={ui.muted}>Your member QR card</Text></Pressable></Link>
+        <Link href="/inbody" asChild><Pressable style={styles.quickTile}><Text style={styles.quickIcon}>◉</Text><Text style={styles.quickTitle}>Body progress</Text><Text style={ui.muted}>InBody measurements</Text></Pressable></Link>
       </View>
 
       <View style={ui.row}><Text style={styles.sectionTitle}>UP NEXT</Text></View>
