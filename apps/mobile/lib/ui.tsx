@@ -50,7 +50,7 @@ export function Field({ label, value, onChangeText, placeholder, secureTextEntry
     <Text style={styles.label}>{label}</Text>
     <TextInput accessibilityLabel={label} style={styles.input} value={value} onChangeText={onChangeText}
       placeholder={placeholder} placeholderTextColor="#718398" secureTextEntry={secureTextEntry}
-      autoCapitalize={keyboardType === 'email-address' ? 'none' : 'sentences'} keyboardType={keyboardType} />
+      autoCapitalize={secureTextEntry || keyboardType === 'email-address' ? 'none' : 'sentences'} keyboardType={keyboardType} />
   </View>;
 }
 
