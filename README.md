@@ -30,7 +30,15 @@ Copy-Item apps/admin/.env.example apps/admin/.env.local
 Copy-Item apps/mobile/.env.example apps/mobile/.env
 ```
 
-The project URL and publishable key are supplied in your local environment files. `.env*` files are ignored by Git. Keep the examples committed with placeholders only.
+The project URL and publishable key are supplied in your local environment files. `.env*` files are ignored by Git. Keep the examples committed with placeholders only. WhatsApp OTP remains disabled until a Twilio WhatsApp provider is configured in Supabase.
+
+## Mobile sign-in codes
+
+The mobile app signs in through Supabase Auth. Email OTP is the default. For numeric codes, set the **Magic link or OTP** and **Confirm sign up** email templates in Supabase Dashboard → Authentication → Email Templates to the matching templates in `supabase/templates/`. Both templates must contain `{{ .Token }}`. The repository also records these templates in `supabase/config.toml` for managed configuration workflows.
+
+WhatsApp OTP requires a Twilio or Twilio Verify WhatsApp provider connected in Supabase Dashboard → Authentication → Sign In / Providers → Phone. Configure the provider there, then set `EXPO_PUBLIC_WHATSAPP_AUTH_ENABLED=true` in `apps/mobile/.env` and restart Expo. Keep Twilio credentials only in Supabase; never add them to Expo environment files. Email sign-in works without a phone provider.
+
+Members receive a code by the selected method, enter it in GymOS, and are signed in automatically. New accounts are created in Supabase Auth; their name is saved as Auth user metadata. Use the separate one-time gym link code to connect the account to a member record.
 
 ## Install and run
 
@@ -87,7 +95,7 @@ Owners and managers can see all branches. Use the admin dashboard to add a membe
 
 ## What's implemented
 
-- Email/password authentication and signup for admin and mobile.
+- Email/password authentication for the local admin dashboard. Mobile sign-in and account creation use Supabase email OTP, with optional WhatsApp OTP after provider setup.
 - Organization/branch-aware schema, memberships, linked member accounts, attendance, occupancy, classes, class bookings, InBody measurement metadata, private report storage, and audit records.
 - RLS policies for staff roles and linked members.
 - Admin member creation with a membership in one database transaction.
