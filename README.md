@@ -77,19 +77,11 @@ npx supabase functions deploy check-in --project-ref igzrdlxxwcrpsvphqyiw
 
 The functions use Supabase-managed `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` inside the Edge runtime. No service-role key belongs in a client or GitHub.
 
-## First staff account
+## Owner and member account
 
-Create an account from the admin sign-in screen using your email. Copy the user UUID from Supabase **Authentication → Users**. Then run this one-time statement in the GymOS SQL Editor to make that user an organization owner and grant access to the pilot branch:
+The owner migration grants `omarrafee@gmail.com` owner access if that account already exists in GymOS Auth, and links it to the seeded demo member so it can use member screens too. Create or sign in to the account before applying the migration. Only an owner can promote another existing GymOS account to owner from the Admin tab or local admin dashboard; the invited person must sign up first.
 
-```sql
-insert into public.organization_users (organization_id, user_id, role, status, joined_at)
-select o.id, 'PASTE_AUTH_USER_UUID_HERE'::uuid, 'owner', 'active', now()
-from public.organizations o where o.slug = 'gymos-pilot'
-on conflict (organization_id, user_id)
-do update set role = 'owner', status = 'active', joined_at = now();
-```
-
-Owners and managers can see all branches. Use the admin dashboard to add a member with a seeded membership plan, then generate a 15-minute one-time linking code to sign that member into the mobile app.
+Use the admin dashboard to add members and issue a 15-minute one-time linking code when connecting a different member account.
 
 ## What's implemented
 
@@ -102,7 +94,10 @@ Owners and managers can see all branches. Use the admin dashboard to add a membe
 - Admin member creation with a membership in one database transaction.
 - One-time member linking codes, expiring member QR credentials, and idempotent check-in through Edge Functions.
 - Mobile home with percentage occupancy, plan history and freeze/resume controls, published plan options, class booking and cancellation, digital membership card with rotating one-time QR, account linking, InBody results shared by staff, and a polished profile.
-- Admin dashboard with member creation/link codes, manual attendance, named attendance feed, live database metrics, class schedule, and manual InBody measurement entry with member-visibility control.
+- Gym-selected QR/NFC/both pass mode. QR is usable in Expo Go; an NFC-only gym requires compatible NFC hardware and a native iOS development build.
+- Home screen guest registration, subject to the gym invitation policy and per-day limit.
+- Personal exercise creation and saved weight/reps/sets history, plus attendance calendar and trends.
+- Admin dashboard restricted to active owners, with member creation/link codes, manual attendance, live metrics, class scheduling, live plan-price editing, guest settings, pass mode, InBody entry, and owner promotion for existing accounts.
 - Seeded synthetic organization, Downtown Club branch, plans, class types, members, and attendance data.
 
 ## Not in the pilot yet

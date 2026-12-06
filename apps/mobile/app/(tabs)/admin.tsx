@@ -1,0 +1,99 @@
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { supabase } from '@/lib/supabase';
+import { useSession } from '@/lib/session';
+import { Action, Card, Message, Page, Title, colors, ui } from '@/lib/ui';
+
+type PassMode = 'qr' | 'nfc' | 'both';
+type Snapshot = { members: number; activePlans: number; upcomingClasses: number };
+
+export default function Admin() {
+  const { session } = useSession();
+  const [organizationId, setOrganizationId] = useState('');
+  const [isOwner, setIsOwner] = useState(false);
+  const [passMode, setPassMode] = useState<PassMode>('qr');
+  const [guestEnabled, setGuestEnabled] = useState(false);
+  const [guestLimit, setGuestLimit] = useState(1);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [snapshot, setSnapshot] = useState<Snapshot>({ members: 0, activePlans: 0, upcomingClasses: 0 });
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { void load(); }, [session?.user.id]);
+
+  async function load() {
+    if (!supabase || !session) return;
+    const { data: roleRows } = await supabase.from('organization_users').select('organization_id')
+      .eq('user_id', session.user.id).eq('role', 'owner').eq('status', 'active').limit(1);
+    const orgId = roleRows?.[0]?.organization_id;
+    if (!orgId) { setIsOwner(false); return; }
+    setIsOwner(true); setOrganizationId(orgId);
+    const [feature, members, activePlans, upcoming] = await Promise.all([
+      supabase.from('member_app_features').select('member_pass_mode,allow_guest_invitations,max_guest_invites_per_day').eq('organization_id', orgId).maybeSingle(),
+      supabase.from('members').select('id', { count: 'exact', head: true }).eq('organization_id', orgId),
+      supabase.from('membership_plans').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('is_active', true),
+      supabase.from('classes').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'scheduled').gte('starts_at', new Date().toISOString()),
+    ]);
+    setPassMode((feature.data?.member_pass_mode ?? 'qr') as PassMode);
+    setGuestEnabled(Boolean(feature.data?.allow_guest_invitations));
+    setGuestLimit(feature.data?.max_guest_invites_per_day ?? 1);
+    setSnapshot({ members: members.count ?? 0, activePlans: activePlans.count ?? 0, upcomingClasses: upcoming.count ?? 0 });
+  }
+
+  async function saveSettings() {
+    if (!supabase || !organizationId) return;
+    setBusy(true); setMessage(''); setError(false);
+    const { error: saveError } = await supabase.from('member_app_features').upsert({
+      organization_id: organizationId, member_pass_mode: passMode,
+      allow_guest_invitations: guestEnabled, max_guest_invites_per_day: guestLimit,
+    }, { onConflict: 'organization_id' });
+    setBusy(false); setError(Boolean(saveError));
+    setMessage(saveError?.message ?? 'Gym options saved.');
+  }
+
+  async function addAdmin() {
+    if (!supabase || !organizationId || !newAdminEmail.trim()) return;
+    setBusy(true); setMessage(''); setError(false);
+    const { error: grantError } = await supabase.rpc('grant_gym_admin', { p_organization_id: organizationId, p_email: newAdminEmail.trim() });
+    setBusy(false); setError(Boolean(grantError));
+    setMessage(grantError ? (grantError.message.includes('ACCOUNT_NOT_FOUND') ? 'That email needs to create a GymOS login first.' : grantError.message) : 'Owner access granted to the existing account.');
+    if (!grantError) setNewAdminEmail('');
+  }
+
+  return <Page><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 116 }}>
+    <Title eyebrow="OWNER WORKSPACE">Gym admin</Title>
+    <Text style={ui.muted}>Member tabs stay available. This tab appears only for gym owners.</Text>
+    {!isOwner ? <Card><Text style={ui.strong}>Admin access required</Text><Text style={ui.muted}>Only an active gym owner can open this area.</Text></Card> : <>
+      {message ? <Message error={error}>{message}</Message> : null}
+      <View style={{ flexDirection: 'row', gap: 9 }}>
+        <Card><Text style={ui.label}>MEMBERS</Text><Text style={styles.stat}>{snapshot.members}</Text></Card>
+        <Card><Text style={ui.label}>LIVE PLANS</Text><Text style={styles.stat}>{snapshot.activePlans}</Text></Card>
+        <Card><Text style={ui.label}>UPCOMING CLASSES</Text><Text style={styles.stat}>{snapshot.upcomingClasses}</Text></Card>
+      </View>
+      <Card><Text style={ui.strong}>Member entry pass</Text><Text style={ui.muted}>Choose the mode supported by your gym access system.</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>{(['qr', 'nfc', 'both'] as PassMode[]).map(mode => <Pressable key={mode} onPress={() => setPassMode(mode)} style={[styles.choice, passMode === mode && styles.selected]}><Text style={styles.choiceText}>{mode.toUpperCase()}</Text></Pressable>)}</View>
+        {passMode !== 'qr' ? <Text style={ui.muted}>NFC needs a compatible reader and a native iOS build. QR is available in Expo Go.</Text> : null}
+      </Card>
+      <Card><Text style={ui.strong}>Guest invitations</Text>
+        <Pressable onPress={() => setGuestEnabled(value => !value)} style={styles.toggle}><Text style={ui.muted}>Allow members to invite guests</Text><Text style={styles.choiceText}>{guestEnabled ? 'ON' : 'OFF'}</Text></Pressable>
+        <TextInput value={String(guestLimit)} onChangeText={value => setGuestLimit(Math.max(1, Number(value) || 1))} keyboardType="number-pad" placeholder="Daily guest limit" style={styles.input} />
+      </Card>
+      <Action title={busy ? 'Saving…' : 'Save gym settings'} onPress={() => void saveSettings()} disabled={busy} />
+      <Card><Text style={ui.strong}>Add another gym admin</Text><Text style={ui.muted}>Enter an email for an existing GymOS account. Only an owner can grant owner access.</Text>
+        <TextInput value={newAdminEmail} onChangeText={setNewAdminEmail} keyboardType="email-address" autoCapitalize="none" placeholder="admin@example.com" style={styles.input} />
+        <Action title={busy ? 'Updating…' : 'Grant owner access'} onPress={() => void addAdmin()} disabled={busy || !newAdminEmail.trim()} secondary />
+      </Card>
+      <Card><Text style={ui.strong}>Manage the gym</Text><Text style={ui.muted}>Use the local admin dashboard for member records, live attendance, class scheduling, plans, InBody entries, and invitation management.</Text></Card>
+    </>}
+  </ScrollView></Page>;
+}
+
+const styles = {
+  stat: { color: colors.ink, fontSize: 22, fontWeight: '900' as const, marginTop: 6 },
+  choice: { flex: 1, alignItems: 'center' as const, padding: 11, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: 'rgba(255,255,255,0.7)' },
+  selected: { borderColor: colors.accent, backgroundColor: 'rgba(200,241,105,0.4)' },
+  choiceText: { color: colors.accent, fontSize: 12, fontWeight: '900' as const },
+  toggle: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'center' as const, paddingVertical: 10 },
+  input: { height: 46, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.88)', borderWidth: 1, borderColor: colors.line, paddingHorizontal: 13, color: colors.ink, fontSize: 14 },
+};

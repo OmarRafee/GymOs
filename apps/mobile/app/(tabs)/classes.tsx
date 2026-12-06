@@ -7,6 +7,7 @@ import { Action, Card, Message, Page, Title, colors, ui } from '@/lib/ui';
 type ClassItem = {
   id: string; title: string; starts_at: string; ends_at: string; capacity: number;
   branches: { name: string } | null; trainers: { display_name: string } | null;
+  class_types: { name: string; description: string | null } | null;
 };
 type Booking = {
   id: string; status: string; booked_at: string;
@@ -23,11 +24,13 @@ function ClassCard({ item, index, onBook, busy }: { item: ClassItem; index: numb
     <Card>
       <View style={{ flexDirection: 'row', gap: 13, alignItems: 'center' }}>
         <View style={styles.dateBadge}><Text style={styles.month}>{start.toLocaleDateString(undefined, { month: 'short' }).toUpperCase()}</Text><Text style={styles.day}>{start.getDate()}</Text></View>
-        <View style={{ flex: 1, gap: 4 }}><Text style={styles.classTitle}>{item.title}</Text><Text style={ui.muted}>{start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {item.branches?.name ?? 'Your club'}</Text></View>
+      <View style={{ flex: 1, gap: 4 }}><Text style={styles.classTitle}>{item.title}</Text><Text style={ui.muted}>{item.class_types?.name ?? 'Gym session'} · {start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text></View>
         <Text style={styles.sparkle}>✦</Text>
       </View>
       <View style={styles.divider} />
-      <View style={ui.row}><Text style={ui.muted}>Coach · {item.trainers?.display_name ?? 'GymOS trainer'}</Text><Text style={styles.capacity}>{item.capacity} capacity</Text></View>
+      <Text style={ui.muted}>{item.class_types?.description ?? 'Small group training led by your club coach.'}</Text>
+      <View style={ui.row}><Text style={ui.muted}>Coach · {item.trainers?.display_name ?? 'GymOS trainer'}</Text><Text style={styles.capacity}>{Math.max(1, Math.round((new Date(item.ends_at).getTime() - start.getTime()) / 60_000))} min · {item.capacity} spots</Text></View>
+      <Text style={ui.muted}>{item.branches?.name ?? 'Your club'} · {start.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
       <Action title={busy ? 'Booking…' : 'Book a spot'} onPress={() => onBook(item.id)} disabled={busy} />
     </Card>
   </Animated.View>;
@@ -47,7 +50,7 @@ export default function Classes() {
     if (!supabase || !session) return;
     setError('');
     const [classResult, linkResult] = await Promise.all([
-      supabase.from('classes').select('id,title,starts_at,ends_at,capacity,branches(name),trainers(display_name)')
+      supabase.from('classes').select('id,title,starts_at,ends_at,capacity,branches(name),trainers(display_name),class_types(name,description)')
         .eq('status', 'scheduled').gte('starts_at', new Date().toISOString()).order('starts_at').limit(25),
       supabase.from('member_user_links').select('member_id').eq('user_id', session.user.id).is('revoked_at', null).maybeSingle(),
     ]);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Link } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
@@ -13,6 +13,14 @@ export default function Home() {
   const [member, setMember] = useState<Member | null>(null);
   const [membership, setMembership] = useState<any>(null);
   const [occupancy, setOccupancy] = useState<Occupancy | null>(null);
+  const [allowInvitations, setAllowInvitations] = useState(false);
+  const [guestLimit, setGuestLimit] = useState(1);
+  const [guestName, setGuestName] = useState('');
+  const [guestEmail, setGuestEmail] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
+  const [visitOn, setVisitOn] = useState(() => new Date().toISOString().slice(0, 10));
+  const [inviteMessage, setInviteMessage] = useState('');
+  const [inviteBusy, setInviteBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => { void load(); }, [session?.user.id]);
@@ -40,22 +48,40 @@ export default function Home() {
     if (!link) { setMember(null); setMembership(null); setOccupancy(null); return; }
 
     const { data: row, error: memberError } = await supabase.from('members')
-      .select('id,first_name,last_name,member_number,status,home_branch_id').eq('id', link.member_id).maybeSingle();
+      .select('id,organization_id,first_name,last_name,member_number,status,home_branch_id').eq('id', link.member_id).maybeSingle();
     if (memberError) { setError(memberError.message); return; }
     if (!row) return;
     setMember(row);
 
-    const [planResult, occupancyResult] = await Promise.all([
+    const [planResult, occupancyResult, featureResult] = await Promise.all([
       supabase.from('memberships').select('status,starts_at,ends_at,freeze_until,membership_plans(name)')
         .eq('member_id', row.id).order('ends_at', { ascending: false }).limit(1).maybeSingle(),
       row.home_branch_id
         ? supabase.rpc('get_branch_occupancy', { p_branch_id: row.home_branch_id })
         : Promise.resolve({ data: null, error: null }),
+      supabase.from('member_app_features').select('allow_guest_invitations,max_guest_invites_per_day').eq('organization_id', row.organization_id).maybeSingle(),
     ]);
     if (planResult.error) setError(planResult.error.message);
     if (occupancyResult.error) setError(occupancyResult.error.message);
     setMembership(planResult.data);
     setOccupancy(((occupancyResult.data ?? []) as Occupancy[])[0] ?? null);
+    setAllowInvitations(Boolean(featureResult.data?.allow_guest_invitations));
+    setGuestLimit(featureResult.data?.max_guest_invites_per_day ?? 1);
+  }
+
+  async function inviteGuest() {
+    if (!supabase || !guestName.trim() || (!guestEmail.trim() && !guestPhone.trim())) {
+      setInviteMessage('Enter your friend’s name and an email or phone number.'); return;
+    }
+    setInviteBusy(true); setInviteMessage('');
+    const { error: inviteError } = await supabase.rpc('register_member_invitation', {
+      p_guest_name: guestName.trim(), p_guest_email: guestEmail.trim() || null,
+      p_guest_phone: guestPhone.trim() || null, p_visit_on: visitOn,
+    });
+    setInviteBusy(false);
+    if (inviteError) { setInviteMessage(inviteError.message.includes('DAILY_GUEST_LIMIT_REACHED') ? 'Your daily guest limit has been reached.' : inviteError.message); return; }
+    setGuestName(''); setGuestEmail(''); setGuestPhone('');
+    setInviteMessage('Friend registered. They can check in at the front desk.');
   }
 
   const occupancyPercent = occupancy?.capacity
@@ -105,6 +131,17 @@ export default function Home() {
         </Card>
       </View>
 
+      {allowInvitations ? <Card>
+        <Text style={ui.label}>BRING A FRIEND</Text><Text style={styles.sectionTitle}>Register a guest</Text>
+        <Text style={ui.muted}>Up to {guestLimit} guest {guestLimit === 1 ? 'visit' : 'visits'} each day.</Text>
+        <TextInput value={guestName} onChangeText={setGuestName} placeholder="Friend’s full name" placeholderTextColor="#718398" style={styles.guestInput} />
+        <TextInput value={guestEmail} onChangeText={setGuestEmail} keyboardType="email-address" autoCapitalize="none" placeholder="Email (or enter phone below)" placeholderTextColor="#718398" style={styles.guestInput} />
+        <TextInput value={guestPhone} onChangeText={setGuestPhone} keyboardType="phone-pad" placeholder="Phone (or enter email above)" placeholderTextColor="#718398" style={styles.guestInput} />
+        <TextInput value={visitOn} onChangeText={setVisitOn} placeholder="Visit date · YYYY-MM-DD" placeholderTextColor="#718398" style={styles.guestInput} />
+        {inviteMessage ? <Message error={inviteMessage.includes('limit') || inviteMessage.includes('Enter')}>{inviteMessage}</Message> : null}
+        <Action title={inviteBusy ? 'Registering…' : 'Invite friend'} onPress={() => void inviteGuest()} disabled={inviteBusy} />
+      </Card> : null}
+
       <View style={ui.row}><Text style={styles.sectionTitle}>QUICK ACCESS</Text><Text style={styles.limeText}>MEMBER SERVICES</Text></View>
       <View style={styles.grid}>
         <Link href="/(tabs)/card" asChild><Pressable style={styles.quickTile}><Text style={styles.quickIcon}>▣</Text><Text style={styles.quickTitle}>Digital pass</Text><Text style={ui.muted}>Your member QR card</Text></Pressable></Link>
@@ -139,5 +176,6 @@ const styles = {
   quickIcon: { color: colors.accent, fontSize: 23, fontWeight: '800' as const },
   quickTitle: { color: colors.ink, fontSize: 13, fontWeight: '900' as const },
   classIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: '#e4eee3', alignItems: 'center' as const, justifyContent: 'center' as const },
+  guestInput: { height: 46, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.88)', borderWidth: 1, borderColor: colors.line, paddingHorizontal: 13, color: colors.ink, fontSize: 13 },
   footer: { color: colors.muted, fontSize: 9, fontWeight: '800' as const, letterSpacing: 1.4, textAlign: 'center' as const, marginTop: 8 },
 };

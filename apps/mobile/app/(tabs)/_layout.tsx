@@ -1,6 +1,9 @@
 import { Tabs } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { colors } from '@/lib/ui';
+import { supabase } from '@/lib/supabase';
+import { useSession } from '@/lib/session';
 
 const icons: Record<string, string> = {
   index: '⌂',
@@ -9,9 +12,23 @@ const icons: Record<string, string> = {
   progress: '◷',
   card: '▣',
   profile: '◉',
+  admin: '⚙',
 };
 
 export default function TabLayout() {
+  const { session } = useSession();
+  const [isOwner, setIsOwner] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function checkRole() {
+      if (!supabase || !session) { setIsOwner(false); return; }
+      const { data } = await supabase.from('organization_users').select('role')
+        .eq('user_id', session.user.id).eq('status', 'active').eq('role', 'owner').limit(1);
+      if (active) setIsOwner(Boolean(data?.length));
+    }
+    void checkRole();
+    return () => { active = false; };
+  }, [session?.user.id]);
   return <Tabs screenOptions={({ route }) => ({
     headerShown: false,
     tabBarActiveTintColor: colors.accent,
@@ -56,5 +73,6 @@ export default function TabLayout() {
     <Tabs.Screen name="progress" options={{ title: 'Progress', tabBarAccessibilityLabel: 'Attendance calendar and workout progress' }} />
     <Tabs.Screen name="card" options={{ title: 'My QR', tabBarAccessibilityLabel: 'My membership QR code' }} />
     <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarAccessibilityLabel: 'Profile and account' }} />
+    <Tabs.Screen name="admin" options={{ title: 'Admin', href: isOwner ? '/(tabs)/admin' : null, tabBarAccessibilityLabel: 'Gym owner administration' }} />
   </Tabs>;
 }
