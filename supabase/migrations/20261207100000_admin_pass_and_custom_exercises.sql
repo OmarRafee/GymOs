@@ -9,10 +9,20 @@ create policy "linked members read active membership plans"
 
 alter table public.workout_exercises
   add column if not exists owner_member_id uuid;
-alter table public.workout_exercises
-  add constraint workout_exercises_owner_member_fk
-  foreign key (organization_id, owner_member_id)
-  references public.members(organization_id, id) on delete cascade;
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'workout_exercises_owner_member_fk'
+      and conrelid = 'public.workout_exercises'::regclass
+  ) then
+    alter table public.workout_exercises
+      add constraint workout_exercises_owner_member_fk
+      foreign key (organization_id, owner_member_id)
+      references public.members(organization_id, id) on delete cascade;
+  end if;
+end;
+$$;
 
 drop policy if exists "members read their gym exercise list" on public.workout_exercises;
 create policy "members read their gym exercise list"
