@@ -138,7 +138,7 @@ export default function Dashboard() {
     setBusy(false);
   }
 
-  if (!supabase) return <main className="center"><section className="auth-card"><div className="brand-mark">G</div><h1>Connect GymOS</h1><p>Copy <code>apps/admin/.env.local.example</code> to <code>apps/admin/.env.local</code> and add your Supabase URL and publishable key.</p></section></main>;
+  if (!supabase) return <main className="center"><section className="auth-card"><div className="brand-mark">G</div><h1>Connect GymOS</h1><p>Copy <code>apps/admin/.env.example</code> to <code>apps/admin/.env.local</code> and add your Supabase URL and publishable key.</p></section></main>;
 
   if (!session) return <main className="center"><form className="auth-card" onSubmit={signIn}>
     <div className="brand-mark">G</div><p className="eyebrow">LOCAL GYM OPERATIONS</p><h1>{authMode === 'login' ? 'Welcome back' : 'Create your login'}</h1>
