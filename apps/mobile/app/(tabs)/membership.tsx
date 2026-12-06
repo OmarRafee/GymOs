@@ -97,7 +97,7 @@ export default function Membership() {
         <Text style={ui.muted}>Pause your membership and add the same number of days to its end date.</Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {freezeChoices.map(days => <Pressable key={days} onPress={() => setFreezeDays(days)} accessibilityRole="radio" accessibilityState={{ selected: freezeDays === days }}
-            style={{ flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: freezeDays === days ? colors.deep : colors.line, backgroundColor: freezeDays === days ? 'rgba(200,241,105,0.52)' : 'rgba(255,255,255,0.55)' }}>
+            style={{ flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: freezeDays === days ? colors.accent : colors.line, backgroundColor: freezeDays === days ? 'rgba(200,241,105,0.52)' : 'rgba(255,255,255,0.55)' }}>
             <Text style={{ color: colors.ink, fontSize: 12, fontWeight: '800' }}>{days} days</Text>
           </Pressable>)}
         </View>
@@ -110,7 +110,7 @@ export default function Membership() {
 
     <View style={styles.sectionHeading}><Text style={ui.label}>AT YOUR CLUB</Text><Text style={styles.sectionTitle}>Available plans</Text></View>
     {options.length ? options.map(plan => <Card key={plan.id}>
-      <View style={ui.row}><Text style={[ui.strong, { flex: 1 }]}>{plan.name}</Text><Text style={styles.price}>{plan.price_minor === 0 ? 'Ask club' : `${plan.currency} ${(plan.price_minor / 100).toFixed(0)}`}</Text></View>
+      <View style={ui.row}><Text style={[ui.strong, { flex: 1 }]}>{plan.name}</Text><Text style={styles.price}>{plan.price_minor === 0 ? 'Ask club' : formatPrice(plan.price_minor, plan.currency)}</Text></View>
       <Text style={ui.muted}>{plan.duration_days} days{plan.description ? ` · ${plan.description}` : ''}</Text>
       <Text style={styles.optionHint}>Ask your front desk to change or purchase this plan.</Text>
     </Card>) : <Card><Text style={ui.muted}>No other plan options are published yet.</Text></Card>}
@@ -121,6 +121,10 @@ export default function Membership() {
       {event.reason ? <Text style={ui.muted}>{event.reason}</Text> : null}
     </Card>) : <Card><Text style={ui.muted}>Your membership changes will be recorded here.</Text></Card>}
   </ScrollView></Page>;
+}
+
+function formatPrice(priceMinor: number, currency: string) {
+  return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(priceMinor / 100);
 }
 
 const styles = {

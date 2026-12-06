@@ -7,6 +7,7 @@ type Member = { id: string; member_number: string; first_name: string; last_name
 type Branch = { id: string; organization_id: string; name: string };
 type Plan = { id: string; name: string; duration_days: number };
 type Visit = { id: string; member_id: string; branch_id: string; event_type: string; source: string; occurred_at: string; members: { first_name: string; last_name: string; member_number: string } | null; branches: { name: string } | null };
+type Invitation = { id: string; guest_name: string; guest_email: string | null; guest_phone: string | null; visit_on: string; status: string; members: { first_name: string; last_name: string; member_number: string } | null };
 type ClassItem = { id: string; title: string; starts_at: string; ends_at: string; status: string; capacity: number };
 type Notice = { kind: 'good' | 'bad'; text: string } | null;
 
@@ -16,14 +17,17 @@ export default function Dashboard() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [stats, setStats] = useState({ activeMemberships: 0, todayCheckins: 0, totalVisits: 0, inside: null as number | null, capacity: null as number | null, occupancyUpdated: '' });
-  const [activePage, setActivePage] = useState<'overview' | 'members' | 'attendance' | 'classes' | 'inbody' | 'settings'>('overview');
+  const [activePage, setActivePage] = useState<'overview' | 'members' | 'attendance' | 'classes' | 'inbody' | 'invitations' | 'settings'>('overview');
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [search, setSearch] = useState('');
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+  const [guestInvitesEnabled, setGuestInvitesEnabled] = useState(false);
+  const [guestInviteLimit, setGuestInviteLimit] = useState(1);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [form, setForm] = useState({ first_name: '', last_name: '', email: '', member_number: '', plan_id: '' });
@@ -36,32 +40,68 @@ export default function Dashboard() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  useEffect(() => { if (session) void refresh(); }, [session]);
+  useEffect(() => {
+    if (!session) return;
+    void refresh();
+    const timer = setInterval(() => void refresh(), 60_000);
+    return () => clearInterval(timer);
+  }, [session]);
 
   async function refresh() {
     if (!supabase) return;
     setBusy(true);
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
-    const [memberResult, branchResult, planResult, membershipCount, checkinCount, visitCount, occupancyResult, visitResult, classResult] = await Promise.all([
+    const [memberResult, branchResult, planResult, membershipCount, checkinCount, visitCount, visitResult, classResult, invitationResult] = await Promise.all([
       supabase.from('members').select('id,member_number,first_name,last_name,email,status,home_branch_id').order('created_at', { ascending: false }).limit(100),
       supabase.from('branches').select('id,organization_id,name').eq('is_active', true).order('name'),
       supabase.from('membership_plans').select('id,name,duration_days').eq('is_active', true).order('name'),
       supabase.from('memberships').select('id', { count: 'exact', head: true }).eq('status', 'active').lte('starts_at', new Date().toISOString()).gte('ends_at', new Date().toISOString()),
       supabase.from('attendance_events').select('id', { count: 'exact', head: true }).eq('event_type', 'check_in').gte('occurred_at', startOfDay.toISOString()),
       supabase.from('attendance_events').select('id', { count: 'exact', head: true }).eq('event_type', 'check_in'),
-      supabase.from('occupancy_snapshots').select('inside_count,capacity,captured_at').order('captured_at', { ascending: false }).limit(1).maybeSingle(),
       supabase.from('attendance_events').select('id,member_id,branch_id,event_type,source,occurred_at,members(first_name,last_name,member_number),branches(name)').order('occurred_at', { ascending: false }).limit(20),
       supabase.from('classes').select('id,title,starts_at,ends_at,status,capacity').eq('status', 'scheduled').gte('starts_at', new Date().toISOString()).order('starts_at').limit(20),
+      supabase.from('member_invitations').select('id,guest_name,guest_email,guest_phone,visit_on,status,members(first_name,last_name,member_number)').gte('visit_on', new Date().toISOString().slice(0,10)).order('visit_on').limit(100),
     ]);
+    const occupancyResult = branchResult.data?.[0]
+      ? await supabase.rpc('get_branch_occupancy', { p_branch_id: branchResult.data[0].id })
+      : { data: null };
+    const occupancy = ((occupancyResult.data ?? []) as { inside_count: number; capacity: number | null; refreshed_at: string }[])[0];
+    const featureResult = branchResult.data?.[0]
+      ? await supabase.from('member_app_features').select('allow_guest_invitations,max_guest_invites_per_day').eq('organization_id', branchResult.data[0].organization_id).maybeSingle()
+      : { data: null };
     setMembers(memberResult.data ?? []);
     setBranches(branchResult.data ?? []);
     setPlans(planResult.data ?? []);
-    setVisits(visitResult.data ?? []);
+    setVisits((visitResult.data ?? []).map(visit => ({
+      ...visit,
+      members: Array.isArray(visit.members) ? visit.members[0] ?? null : visit.members,
+      branches: Array.isArray(visit.branches) ? visit.branches[0] ?? null : visit.branches,
+    })) as Visit[]);
     setClasses(classResult.data ?? []);
-    setStats({ activeMemberships: membershipCount.count ?? 0, todayCheckins: checkinCount.count ?? 0, totalVisits: visitCount.count ?? 0, inside: occupancyResult.data?.inside_count ?? null, capacity: occupancyResult.data?.capacity ?? null, occupancyUpdated: occupancyResult.data?.captured_at ?? '' });
+    setGuestInvitesEnabled(Boolean(featureResult.data?.allow_guest_invitations));
+    setGuestInviteLimit(featureResult.data?.max_guest_invites_per_day ?? 1);
+    setInvitations((invitationResult.data ?? []).map(invite => ({
+      ...invite,
+      members: Array.isArray(invite.members) ? invite.members[0] ?? null : invite.members,
+    })) as Invitation[]);
+    setStats({ activeMemberships: membershipCount.count ?? 0, todayCheckins: checkinCount.count ?? 0, totalVisits: visitCount.count ?? 0, inside: occupancy?.inside_count ?? null, capacity: occupancy?.capacity ?? null, occupancyUpdated: occupancy?.refreshed_at ?? '' });
     if (memberResult.error) setNotice({ kind: 'bad', text: memberResult.error.message });
     setBusy(false);
+  }
+
+  async function saveGuestSettings(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase || !branches[0]) return;
+    setBusy(true);
+    const { error } = await supabase.from('member_app_features').upsert({
+      organization_id: branches[0].organization_id,
+      allow_guest_invitations: guestInvitesEnabled,
+      max_guest_invites_per_day: guestInviteLimit,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'organization_id' });
+    setBusy(false);
+    setNotice(error ? { kind: 'bad', text: error.message } : { kind: 'good', text: 'Member guest invitation settings saved.' });
   }
 
   async function signIn(event: FormEvent) {
@@ -153,17 +193,20 @@ export default function Dashboard() {
   const visibleMembers = members.filter(m => `${m.first_name} ${m.last_name} ${m.member_number} ${m.email ?? ''}`.toLowerCase().includes(search.toLowerCase()));
   const activeCount = stats.activeMemberships;
   const nav = (id: typeof activePage, label: string, icon: string) => <a className={`nav-item ${activePage === id ? 'selected' : ''}`} href={`#${id}`} onClick={(event) => { event.preventDefault(); setActivePage(id); }}><span>{icon}</span><span>{label}</span>{id === 'members' && <b>{members.length}</b>}</a>;
-  const liveOccupancy = stats.inside === null ? 'No feed' : `${stats.inside}${stats.capacity ? ` / ${stats.capacity}` : ''}`;
+  const liveOccupancy = stats.inside === null ? 'No feed' : stats.capacity
+    ? `${Math.max(0, Math.min(100, Math.round((stats.inside / stats.capacity) * 100)))}%`
+    : 'No capacity data';
   return <main className="layout">
-    <aside className="sidebar"><a className="brand" href="#"><span className="brand-mark">G</span><span>gymOS<small>FITNESS CLUB</small></span></a><p className="nav-title">WORKSPACE</p>{nav('overview','Overview','◫')}{nav('members','Members','♙')}{nav('attendance','Attendance','◷')}{nav('classes','Classes','▦')}{nav('inbody','InBody','◈')}{nav('settings','Check-in options','⚙')}<div className="sidebar-bottom"><p>Running locally on your computer. Member data stays in your Supabase project.</p><button className="text-button" onClick={signOut}>Sign out</button></div></aside>
+    <aside className="sidebar"><a className="brand" href="#"><span className="brand-mark">G</span><span>gymOS<small>FITNESS CLUB</small></span></a><p className="nav-title">WORKSPACE</p>{nav('overview','Overview','◫')}{nav('members','Members','♙')}{nav('attendance','Attendance','◷')}{nav('classes','Classes','▦')}{nav('invitations','Guest invitations','♧')}{nav('inbody','InBody','◈')}{nav('settings','Check-in options','⚙')}<div className="sidebar-bottom"><p>Running locally on your computer. Member data stays in your Supabase project.</p><button className="text-button" onClick={signOut}>Sign out</button></div></aside>
     <section className="main"><header className="topbar"><span>Workspace <b>/</b> Overview</span><span className="profile">{session.user.email}</span></header><div className="content"><div className="heading"><div><p className="eyebrow">YOUR GYM, AT A GLANCE</p><h1>Good day 👋</h1><p className="muted">A clear view of your members and daily operations.</p></div><button className="button primary" onClick={() => { setNotice(null); setShowForm(!showForm); }}>＋ Add member</button></div>
     {notice && <p className={`notice ${notice.kind}`}>{notice.text}</p>}
     {activePage === 'overview' && <><div className="stats"><article className="panel stat"><span>Members</span><strong>{members.length}</strong><small>Database records visible to your role</small></article><article className="panel stat"><span>Active memberships</span><strong>{activeCount}</strong><small>Active on today’s date</small></article><article className="panel stat"><span>Total visits</span><strong>{stats.totalVisits}</strong><small>All recorded member check-ins</small></article><article className="panel stat"><span>Check-ins today</span><strong>{stats.todayCheckins}</strong><small>Attendance events recorded today</small></article><article className="panel stat"><span>Latest occupancy</span><strong>{liveOccupancy}</strong><small>{stats.occupancyUpdated ? `Feed updated ${new Date(stats.occupancyUpdated).toLocaleTimeString()}` : 'Awaiting the first occupancy snapshot'}</small></article></div><div className="overview-grid"><section className="panel table-panel"><div className="panel-heading"><div><h2>Recent attendance</h2><p>Latest records read from the database.</p></div><button className="button secondary" onClick={() => setActivePage('attendance')}>View all</button></div><div className="table-wrap"><table><thead><tr><th>MEMBER</th><th>BRANCH</th><th>EVENT</th><th>SOURCE</th><th>TIME</th></tr></thead><tbody>{visits.slice(0,5).map(v=><tr key={v.id}><td>{v.members ? `${v.members.first_name} ${v.members.last_name} · ${v.members.member_number}` : v.member_id.slice(0,8)}</td><td>{v.branches?.name ?? v.branch_id.slice(0,8)}</td><td>{v.event_type}</td><td>{v.source}</td><td>{new Date(v.occurred_at).toLocaleString()}</td></tr>)}{!visits.length&&<tr><td colSpan={5} className="empty">No attendance events yet.</td></tr>}</tbody></table></div></section><section className="panel table-panel"><div className="panel-heading"><div><h2>Upcoming classes</h2><p>Scheduled in your permitted organization.</p></div><button className="button secondary" onClick={() => setActivePage('classes')}>View all</button></div>{classes.slice(0,4).map(c=><div className="mini-row" key={c.id}><span><strong>{c.title}</strong><small>{new Date(c.starts_at).toLocaleString()}</small></span><b>{c.capacity} spots</b></div>)}{!classes.length&&<p className="empty">No upcoming classes.</p>}</section></div></>}
     {activePage === 'members' && <section className="panel table-panel"><div className="panel-heading"><div><h2>Members</h2><p>Search the member records you are allowed to view.</p></div><button className="button secondary" onClick={() => void refresh()}>{busy ? 'Refreshing…' : 'Refresh'}</button></div><label className="search">⌕ <input placeholder="Search name, email or member number" value={search} onChange={e => setSearch(e.target.value)} /></label><div className="table-wrap"><table><thead><tr><th>MEMBER</th><th>MEMBER NUMBER</th><th>STATUS</th><th>EMAIL</th><th>MEMBER ACTIONS</th></tr></thead><tbody>{visibleMembers.map(m => <tr key={m.id}><td>{m.first_name} {m.last_name}</td><td>{m.member_number}</td><td><span className={`status ${m.status}`}>{m.status}</span></td><td>{m.email || '—'}</td><td><button className="text-button" onClick={() => void createLinkCode(m.id)}>Generate code</button><button className="text-button" disabled={busy || m.status !== 'active'} onClick={() => void recordManualCheckIn(m)}>Manual check-in</button></td></tr>)}{!visibleMembers.length && <tr><td colSpan={5} className="empty">{busy ? 'Loading members…' : 'No member records yet. Add one to begin.'}</td></tr>}</tbody></table></div></section>}
     {activePage === 'attendance' && <section className="panel table-panel"><div className="panel-heading"><div><h2>Attendance</h2><p>Database feed. QR scans are one-time and validated server-side.</p></div><button className="button secondary" onClick={() => void refresh()}>Refresh</button></div><div className="table-wrap"><table><thead><tr><th>MEMBER ID</th><th>BRANCH ID</th><th>EVENT</th><th>SOURCE</th><th>TIME</th></tr></thead><tbody>{visits.map(v=><tr key={v.id}><td>{v.members ? `${v.members.first_name} ${v.members.last_name} · ${v.members.member_number}` : v.member_id}</td><td>{v.branches?.name ?? v.branch_id}</td><td>{v.event_type}</td><td>{v.source}</td><td>{new Date(v.occurred_at).toLocaleString()}</td></tr>)}{!visits.length&&<tr><td colSpan={5} className="empty">No attendance events yet.</td></tr>}</tbody></table></div></section>}
+    {activePage === 'invitations' && <section className="panel table-panel"><div className="panel-heading"><div><h2>Guest invitations</h2><p>Upcoming guests registered by members, subject to each gym’s invitation setting.</p></div><button className="button secondary" onClick={() => void refresh()}>Refresh</button></div><div className="table-wrap"><table><thead><tr><th>GUEST</th><th>CONTACT</th><th>MEMBER HOST</th><th>VISIT DATE</th><th>STATUS</th></tr></thead><tbody>{invitations.map(invite=><tr key={invite.id}><td>{invite.guest_name}</td><td>{invite.guest_email ?? invite.guest_phone ?? '—'}</td><td>{invite.members ? `${invite.members.first_name} ${invite.members.last_name} · ${invite.members.member_number}` : 'Member'}</td><td>{new Date(`${invite.visit_on}T12:00:00`).toLocaleDateString()}</td><td>{invite.status}</td></tr>)}{!invitations.length&&<tr><td colSpan={5} className="empty">No upcoming guest invitations.</td></tr>}</tbody></table></div></section>}
     {activePage === 'classes' && <section className="panel table-panel"><div className="panel-heading"><div><h2>Upcoming classes</h2><p>Schedule reads directly from GymOS.</p></div><button className="button secondary" onClick={() => void refresh()}>Refresh</button></div><div className="table-wrap"><table><thead><tr><th>CLASS</th><th>STARTS AT</th><th>ENDS AT</th><th>CAPACITY</th><th>STATUS</th></tr></thead><tbody>{classes.map(c=><tr key={c.id}><td>{c.title}</td><td>{new Date(c.starts_at).toLocaleString()}</td><td>{new Date(c.ends_at).toLocaleTimeString()}</td><td>{c.capacity}</td><td>{c.status}</td></tr>)}{!classes.length&&<tr><td colSpan={5} className="empty">No scheduled classes.</td></tr>}</tbody></table></div></section>}
     {activePage === 'inbody' && <div className="settings-grid"><section className="panel table-panel"><h2>Record InBody measurement</h2><p>Enter values from an InBody scan or a manual assessment. Only owner, manager, and nutritionist roles can save measurements.</p><form onSubmit={saveInBody} className="form-grid"><label>Member<select required value={inbodyForm.member_id} onChange={e => setInbodyForm({ ...inbodyForm, member_id: e.target.value })}><option value="">Choose member</option>{members.map(m => <option key={m.id} value={m.id}>{m.first_name} {m.last_name} · {m.member_number}</option>)}</select></label><label>Weight (kg)<input type="number" min="0.1" step="0.1" value={inbodyForm.weight} onChange={e => setInbodyForm({ ...inbodyForm, weight: e.target.value })} /></label><label>Body fat (%)<input type="number" min="0" max="100" step="0.1" value={inbodyForm.bodyFat} onChange={e => setInbodyForm({ ...inbodyForm, bodyFat: e.target.value })} /></label><label>Muscle mass (kg)<input type="number" min="0.1" step="0.1" value={inbodyForm.muscle} onChange={e => setInbodyForm({ ...inbodyForm, muscle: e.target.value })} /></label><label className="check-label"><input type="checkbox" checked={inbodyForm.visible} onChange={e => setInbodyForm({ ...inbodyForm, visible: e.target.checked })} /> Share result with member app</label><button className="button primary" disabled={busy || !inbodyForm.member_id}>{busy ? 'Saving…' : 'Save measurement'}</button></form></section><section className="panel table-panel"><h2>Measurement workflow</h2><p>Results entered here are stored in Supabase and only appear in the member app when the sharing option is enabled. Automatic device imports can be connected when the gym provides its InBody export/API format.</p></section></div>}
-    {activePage === 'settings' && <div className="settings-grid"><section className="panel table-panel"><h2>Check-in options</h2><p>Choose the mode that matches the gym’s installed access system.</p><div className="mini-row"><span><strong>Secure GymOS QR</strong><small>Available now · expiring one-time credentials and server validation</small></span><b>Ready</b></div><div className="mini-row"><span><strong>Staff manual check-in</strong><small>For front-desk fallback; record the reason and staff member</small></span><b>Schema ready</b></div><div className="mini-row"><span><strong>Existing scanner or barcode feed</strong><small>Connect through a provider adapter after identifying the vendor</small></span><b>Needs vendor</b></div><div className="mini-row"><span><strong>NFC</strong><small>Requires the gym’s reader and a native development build; not supported by Expo Go</small></span><b>Later</b></div></section><section className="panel table-panel"><h2>Current pilot data</h2><p>All displayed metrics are fetched from Supabase. Seed records are synthetic.</p><div className="mini-row"><span><strong>Supabase project</strong><small>GymOS · Frankfurt</small></span><b>Connected</b></div><div className="mini-row"><span><strong>Branch</strong><small>{branches[0]?.name ?? 'No branch in your scope'}</small></span><b>{branches.length}</b></div><div className="mini-row"><span><strong>Active plan choices</strong><small>Seeded sample membership plans</small></span><b>{plans.length}</b></div></section></div>}
+    {activePage === 'settings' && <div className="settings-grid"><section className="panel table-panel"><h2>Check-in options</h2><p>Choose the mode that matches the gym’s installed access system.</p><div className="mini-row"><span><strong>Secure GymOS QR</strong><small>Available now · expiring one-time credentials and server validation</small></span><b>Ready</b></div><div className="mini-row"><span><strong>Staff manual check-in</strong><small>For front-desk fallback; record the reason and staff member</small></span><b>Schema ready</b></div><div className="mini-row"><span><strong>Existing scanner or barcode feed</strong><small>Connect through a provider adapter after identifying the vendor</small></span><b>Needs vendor</b></div><div className="mini-row"><span><strong>NFC</strong><small>Requires the gym’s reader and a native development build; not supported by Expo Go</small></span><b>Later</b></div></section><section className="panel table-panel"><h2>Guest invitations</h2><p>Members can register guests only when this gym setting is enabled.</p><form onSubmit={saveGuestSettings} className="form-grid"><label className="check-label"><input type="checkbox" checked={guestInvitesEnabled} onChange={e => setGuestInvitesEnabled(e.target.checked)} /> Allow member guest invitations</label><label>Maximum guests per member per day<input type="number" min="1" max="20" value={guestInviteLimit} onChange={e => setGuestInviteLimit(Number(e.target.value))} /></label><button className="button primary" disabled={busy || !branches.length}>{busy ? 'Saving…' : 'Save guest settings'}</button></form></section><section className="panel table-panel"><h2>Current pilot data</h2><p>All displayed metrics are fetched from Supabase. Seed records are synthetic.</p><div className="mini-row"><span><strong>Supabase project</strong><small>GymOS · Frankfurt</small></span><b>Connected</b></div><div className="mini-row"><span><strong>Branch</strong><small>{branches[0]?.name ?? 'No branch in your scope'}</small></span><b>{branches.length}</b></div><div className="mini-row"><span><strong>Active plan choices</strong><small>Seeded sample membership plans</small></span><b>{plans.length}</b></div></section></div>}
     <p className="disclaimer">Dashboard access is enforced by Supabase Auth and row-level security. Counts are live database queries; seeded rows are synthetic examples, not real gym activity.</p>
     </div></section>
   </main>;

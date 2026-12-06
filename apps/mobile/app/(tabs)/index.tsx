@@ -6,7 +6,7 @@ import { useSession } from '@/lib/session';
 import { Action, Card, Message, Page, Title, colors, ui } from '@/lib/ui';
 
 type Member = { id: string; first_name: string; last_name: string; member_number: string; status: string; home_branch_id: string | null };
-type Occupancy = { inside_count: number; capacity: number | null; captured_at: string };
+type Occupancy = { inside_count: number; capacity: number | null; refreshed_at: string };
 
 export default function Home() {
   const { session } = useSession();
@@ -16,6 +16,20 @@ export default function Home() {
   const [error, setError] = useState('');
 
   useEffect(() => { void load(); }, [session?.user.id]);
+
+  useEffect(() => {
+    const client = supabase;
+    const branchId = member?.home_branch_id;
+    if (!client || !branchId) return;
+    let active = true;
+    const refreshOccupancy = async () => {
+      const { data } = await client.rpc('get_branch_occupancy', { p_branch_id: branchId });
+      if (active) setOccupancy(((data ?? []) as Occupancy[])[0] ?? null);
+    };
+    void refreshOccupancy();
+    const timer = setInterval(() => void refreshOccupancy(), 60_000);
+    return () => { active = false; clearInterval(timer); };
+  }, [member?.home_branch_id]);
 
   async function load() {
     if (!supabase || !session) return;
@@ -35,14 +49,13 @@ export default function Home() {
       supabase.from('memberships').select('status,starts_at,ends_at,freeze_until,membership_plans(name)')
         .eq('member_id', row.id).order('ends_at', { ascending: false }).limit(1).maybeSingle(),
       row.home_branch_id
-        ? supabase.from('occupancy_snapshots').select('inside_count,capacity,captured_at').eq('branch_id', row.home_branch_id)
-          .order('captured_at', { ascending: false }).limit(1).maybeSingle()
+        ? supabase.rpc('get_branch_occupancy', { p_branch_id: row.home_branch_id })
         : Promise.resolve({ data: null, error: null }),
     ]);
     if (planResult.error) setError(planResult.error.message);
     if (occupancyResult.error) setError(occupancyResult.error.message);
     setMembership(planResult.data);
-    setOccupancy(occupancyResult.data);
+    setOccupancy(((occupancyResult.data ?? []) as Occupancy[])[0] ?? null);
   }
 
   const occupancyPercent = occupancy?.capacity
@@ -53,7 +66,7 @@ export default function Home() {
 
   return <Page><ScrollView contentContainerStyle={{ gap: 13, paddingBottom: 112 }} showsVerticalScrollIndicator={false}>
     <View style={styles.topbar}>
-      <Text style={styles.brand}>GYM<Text style={{ color: colors.lime }}>OS</Text></Text>
+      <Text style={styles.brand}>GYM<Text style={{ color: colors.accent }}>OS</Text></Text>
       <View style={styles.avatar}><Text style={styles.avatarText}>{member ? member.first_name.slice(0, 1).toUpperCase() : 'G'}</Text></View>
     </View>
     <Text style={ui.muted}>YOUR TRAINING STARTS HERE</Text>
@@ -70,12 +83,13 @@ export default function Home() {
           <Text style={ui.label}>YOUR GYM RIGHT NOW</Text>
           <Text style={styles.openStatus}>{occupancy ? 'LAST REPORTED' : 'NO LIVE DATA'}</Text>
         </View>
-        <Text style={styles.bigNumber}>{occupancy?.inside_count ?? '—'} <Text style={styles.capacityText}>/ {occupancy?.capacity ?? '—'} members</Text></Text>
+        <Text style={styles.bigNumber}>{occupancyPercent === null ? '—' : `${occupancyPercent}%`} <Text style={styles.capacityText}>of capacity</Text></Text>
         <View style={styles.meter}><View style={[styles.meterFill, { width: `${occupancyPercent ?? 0}%` }]} /></View>
         <View style={ui.row}>
-          <Text style={ui.muted}>{occupancy?.captured_at ? `Last updated ${new Date(occupancy.captured_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Live occupancy is not available yet'}</Text>
-          <Text style={styles.limeText}>{occupancyPercent === null ? '—' : `${occupancyPercent}% busy`}</Text>
+          <Text style={ui.muted}>{occupancy?.refreshed_at ? `Live · updated ${new Date(occupancy.refreshed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Live occupancy is not available yet'}</Text>
+          <Text style={styles.limeText}>{occupancyPercent === null ? 'Awaiting data' : 'CAPACITY USED'}</Text>
         </View>
+        <Text style={ui.muted}>Each check-in counts for 90 minutes. No sign-out is needed.</Text>
       </Card>
 
       <View style={styles.grid}>
@@ -109,21 +123,21 @@ export default function Home() {
 
 const styles = {
   topbar: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, marginTop: 4, marginBottom: 4 },
-  brand: { color: colors.white, fontSize: 21, fontWeight: '900' as const, letterSpacing: -0.8 },
-  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#263a4b', alignItems: 'center' as const, justifyContent: 'center' as const, borderWidth: 1, borderColor: '#3a5061' },
-  avatarText: { color: colors.lime, fontSize: 15, fontWeight: '900' as const },
-  openStatus: { color: colors.lime, fontSize: 10, fontWeight: '900' as const },
-  bigNumber: { color: colors.white, fontSize: 38, fontWeight: '900' as const, letterSpacing: -1.5 },
+  brand: { color: colors.ink, fontSize: 21, fontWeight: '900' as const, letterSpacing: -0.8 },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#e0eedb', alignItems: 'center' as const, justifyContent: 'center' as const, borderWidth: 1, borderColor: '#c8ddc8' },
+  avatarText: { color: colors.accent, fontSize: 15, fontWeight: '900' as const },
+  openStatus: { color: colors.accent, fontSize: 10, fontWeight: '900' as const },
+  bigNumber: { color: colors.ink, fontSize: 38, fontWeight: '900' as const, letterSpacing: -1.5 },
   capacityText: { color: colors.muted, fontSize: 14, fontWeight: '600' as const, letterSpacing: 0 },
-  meter: { height: 8, backgroundColor: '#293746', borderRadius: 10, overflow: 'hidden' as const },
-  meterFill: { height: '100%' as const, borderRadius: 10, backgroundColor: colors.lime },
-  limeText: { color: colors.lime, fontSize: 11, fontWeight: '800' as const },
+  meter: { height: 8, backgroundColor: '#dce8de', borderRadius: 10, overflow: 'hidden' as const },
+  meterFill: { height: '100%' as const, borderRadius: 10, backgroundColor: colors.accent },
+  limeText: { color: colors.accent, fontSize: 11, fontWeight: '800' as const },
   grid: { flexDirection: 'row' as const, gap: 11 },
-  statValue: { color: colors.white, fontSize: 21, fontWeight: '900' as const, textTransform: 'capitalize' as const },
-  sectionTitle: { color: colors.white, fontSize: 14, fontWeight: '900' as const, letterSpacing: 0.3 },
-  quickTile: { flex: 1, minHeight: 118, backgroundColor: colors.deep, borderWidth: 1, borderColor: '#263545', borderRadius: 19, padding: 15, gap: 6 },
-  quickIcon: { color: colors.lime, fontSize: 23, fontWeight: '800' as const },
-  quickTitle: { color: colors.white, fontSize: 13, fontWeight: '900' as const },
-  classIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: '#253747', alignItems: 'center' as const, justifyContent: 'center' as const },
-  footer: { color: '#718398', fontSize: 9, fontWeight: '800' as const, letterSpacing: 1.4, textAlign: 'center' as const, marginTop: 8 },
+  statValue: { color: colors.ink, fontSize: 21, fontWeight: '900' as const, textTransform: 'capitalize' as const },
+  sectionTitle: { color: colors.ink, fontSize: 14, fontWeight: '900' as const, letterSpacing: 0.3 },
+  quickTile: { flex: 1, minHeight: 118, backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.94)', borderRadius: 19, padding: 15, gap: 6 },
+  quickIcon: { color: colors.accent, fontSize: 23, fontWeight: '800' as const },
+  quickTitle: { color: colors.ink, fontSize: 13, fontWeight: '900' as const },
+  classIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: '#e4eee3', alignItems: 'center' as const, justifyContent: 'center' as const },
+  footer: { color: colors.muted, fontSize: 9, fontWeight: '800' as const, letterSpacing: 1.4, textAlign: 'center' as const, marginTop: 8 },
 };

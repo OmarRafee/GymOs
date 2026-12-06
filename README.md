@@ -59,7 +59,7 @@ Expo prints a QR code. Open Expo Go on your iPhone, choose **Scan QR code**, and
 
 ## Supabase Cloud setup
 
-The GymOS Cloud project is in region `eu-central-1`. Migrations and seed data are checked into this repo. The initial foundation migration and seed have already been applied to that project. After changes, authenticate the Supabase CLI and link the project:
+The GymOS Cloud project is in region `eu-central-1`. Migrations and seed data are checked into this repo. The initial foundation migration and seed were applied previously. New demo prices, sessions, occupancy, and InBody sample records in `supabase/seed.sql` are not automatically applied to an existing cloud project. Run that SQL from the Supabase SQL Editor after checking the project and reviewing the synthetic rows. After schema changes, authenticate the Supabase CLI and link the project:
 
 ```powershell
 npx supabase login
@@ -96,6 +96,9 @@ Owners and managers can see all branches. Use the admin dashboard to add a membe
 - Email/password authentication for the local admin dashboard and mobile app. Mobile account creation signs in immediately when hosted Supabase email confirmation is disabled.
 - Organization/branch-aware schema, memberships, linked member accounts, attendance, occupancy, classes, class bookings, InBody measurement metadata, private report storage, and audit records.
 - RLS policies for staff roles and linked members.
+- Mobile attendance calendar with visit streak and last-30-day comparisons, plus a personal exercise log for sets, reps, and weight.
+- Time-window gym occupancy: each unique member check-in counts for 90 minutes, then drops from the live percentage without requiring a checkout.
+- Gym-controlled guest invitations, per-member daily limits, and a staff view of registered guests.
 - Admin member creation with a membership in one database transaction.
 - One-time member linking codes, expiring member QR credentials, and idempotent check-in through Edge Functions.
 - Mobile home with percentage occupancy, plan history and freeze/resume controls, published plan options, class booking and cancellation, digital membership card with rotating one-time QR, account linking, InBody results shared by staff, and a polished profile.
