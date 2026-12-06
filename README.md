@@ -30,15 +30,13 @@ Copy-Item apps/admin/.env.example apps/admin/.env.local
 Copy-Item apps/mobile/.env.example apps/mobile/.env
 ```
 
-The project URL and publishable key are supplied in your local environment files. `.env*` files are ignored by Git. Keep the examples committed with placeholders only. WhatsApp OTP remains disabled until a Twilio WhatsApp provider is configured in Supabase.
+The project URL and publishable key are supplied in your local environment files. `.env*` files are ignored by Git. Keep the examples committed with placeholders only.
 
-## Mobile sign-in codes
+## Mobile sign-in
 
-The mobile app signs in through Supabase Auth. Email OTP is the default. For numeric codes, set the **Magic link or OTP** and **Confirm sign up** email templates in Supabase Dashboard → Authentication → Email Templates to the matching templates in `supabase/templates/`. Both templates must contain `{{ .Token }}`. The repository also records these templates in `supabase/config.toml` for managed configuration workflows.
+The mobile app signs in with an email address and password through Supabase Auth. Email confirmation is disabled in the local Supabase configuration so new accounts can sign in immediately. For the hosted GymOS project, turn off **Confirm email** in Supabase Dashboard → Authentication → Sign In / Providers → Email. This setting is managed by the hosted project and is not changed by editing `supabase/config.toml`.
 
-WhatsApp OTP requires a Twilio or Twilio Verify WhatsApp provider connected in Supabase Dashboard → Authentication → Sign In / Providers → Phone. Configure the provider there, then set `EXPO_PUBLIC_WHATSAPP_AUTH_ENABLED=true` in `apps/mobile/.env` and restart Expo. Keep Twilio credentials only in Supabase; never add them to Expo environment files. Email sign-in works without a phone provider.
-
-Members receive a code by the selected method, enter it in GymOS, and are signed in automatically. New accounts are created in Supabase Auth; their name is saved as Auth user metadata. Use the separate one-time gym link code to connect the account to a member record.
+New accounts are created in Supabase Auth; their name is saved as Auth user metadata. Use the separate gym member-link code to connect the account to a member record. Account creation without email verification requires **Confirm email** to be off in the hosted Supabase project.
 
 ## Install and run
 
@@ -81,7 +79,7 @@ The functions use Supabase-managed `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUP
 
 ## First staff account
 
-Create an account from the admin sign-in screen using your email. After email confirmation, copy the user UUID from Supabase **Authentication → Users**. Then run this one-time statement in the GymOS SQL Editor to make that user an organization owner and grant access to the pilot branch:
+Create an account from the admin sign-in screen using your email. Copy the user UUID from Supabase **Authentication → Users**. Then run this one-time statement in the GymOS SQL Editor to make that user an organization owner and grant access to the pilot branch:
 
 ```sql
 insert into public.organization_users (organization_id, user_id, role, status, joined_at)
@@ -95,7 +93,7 @@ Owners and managers can see all branches. Use the admin dashboard to add a membe
 
 ## What's implemented
 
-- Email/password authentication for the local admin dashboard. Mobile sign-in and account creation use Supabase email OTP, with optional WhatsApp OTP after provider setup.
+- Email/password authentication for the local admin dashboard and mobile app. Mobile account creation signs in immediately when hosted Supabase email confirmation is disabled.
 - Organization/branch-aware schema, memberships, linked member accounts, attendance, occupancy, classes, class bookings, InBody measurement metadata, private report storage, and audit records.
 - RLS policies for staff roles and linked members.
 - Admin member creation with a membership in one database transaction.
