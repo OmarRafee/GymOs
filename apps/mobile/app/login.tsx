@@ -1,56 +1,64 @@
-import { useEffect, useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { router } from 'expo-router';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '@/lib/supabase';
-import { Action, Field, Message, Page, Title, colors, ui } from '@/lib/ui';
+import { Action, Message, Page, Title, colors, ui } from '@/lib/ui';
 
-type AccountMode = 'signin' | 'signup';
+type Step = 'email' | 'code';
 
 export default function Login() {
-  const params = useLocalSearchParams<{ mode?: string }>();
-  const [mode, setMode] = useState<AccountMode>(params.mode === 'signup' ? 'signup' : 'signin');
-  const [name, setName] = useState('');
+  const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState(false);
-
-  useEffect(() => {
-    if (params.mode === 'signup') setMode('signup');
-  }, [params.mode]);
 
   function showError(message: string) {
     setError(true);
     setNotice(message);
   }
 
-  async function submit() {
+  async function sendCode(resend = false) {
+    const cleanEmail = email.trim().toLowerCase();
     if (!supabase) { showError('GymOS is missing its Supabase connection. Check apps/mobile/.env.'); return; }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { showError('Enter a valid email address.'); return; }
-    if (password.length < 8) { showError('Password must be at least 8 characters.'); return; }
-    if (mode === 'signup' && !name.trim()) { showError('Enter your name to create your account.'); return; }
+    if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) { showError('Enter a valid email address.'); return; }
 
     setBusy(true); setError(false); setNotice('');
-    const credentials = { email: email.trim().toLowerCase(), password };
-    const result = mode === 'signin'
-      ? await supabase.auth.signInWithPassword(credentials)
-      : await supabase.auth.signUp({
-          ...credentials,
-          options: { data: { full_name: name.trim() } },
-        });
+    const { error: sendError } = await supabase.auth.signInWithOtp({
+      email: cleanEmail,
+      options: { shouldCreateUser: true },
+    });
     setBusy(false);
 
-    if (result.error) { showError(result.error.message); return; }
-    if (!result.data.session) {
-      showError('Email confirmation is still enabled in Supabase. Turn it off in Authentication → Providers → Email to use accounts without verification.');
-      return;
-    }
+    if (sendError) { showError(sendError.message); return; }
+    setEmail(cleanEmail);
+    setCode('');
+    setStep('code');
+    setNotice(resend ? 'A new code was sent to your email.' : 'Check your inbox for your 6-digit sign-in code.');
+  }
+
+  async function verifyCode() {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanCode = code.replace(/\D/g, '');
+    if (!supabase) { showError('GymOS is missing its Supabase connection. Check apps/mobile/.env.'); return; }
+    if (cleanCode.length !== 6) { showError('Enter the 6-digit code from your email.'); return; }
+
+    setBusy(true); setError(false); setNotice('');
+    const { data, error: verifyError } = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanCode,
+      type: 'email',
+    });
+    setBusy(false);
+
+    if (verifyError) { showError(verifyError.message); return; }
+    if (!data.session) { showError('The code was accepted but no session was created. Request a new code and try again.'); return; }
     router.replace('/(tabs)');
   }
 
-  function switchMode(next: AccountMode) {
-    setMode(next); setNotice(''); setError(false);
+  function changeEmail() {
+    setStep('email'); setCode(''); setNotice(''); setError(false);
   }
 
   return <Page><KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -61,25 +69,61 @@ export default function Login() {
     </View>
 
     <View style={styles.panel}>
-      <Title eyebrow="MEMBER ACCOUNT">{mode === 'signin' ? 'Welcome back' : 'Create your account'}</Title>
-      <Text style={ui.muted}>{mode === 'signin' ? 'Sign in with your email and password.' : 'Create your GymOS account with your email.'}</Text>
+      <Title eyebrow="EMAIL SIGN-IN">{step === 'email' ? 'Sign in or join' : 'Check your email'}</Title>
+      <Text style={ui.muted}>{step === 'email'
+        ? 'Enter your email and we’ll send you a one-time code. New accounts are created after you verify it.'
+        : `Enter the 6-digit code sent to ${email}.`}</Text>
 
-      <View style={styles.modeSwitch}>
-        <Pressable onPress={() => switchMode('signin')} style={[styles.modeOption, mode === 'signin' && styles.modeSelected]}>
-          <Text style={[styles.modeText, mode === 'signin' && styles.modeTextSelected]}>Sign in</Text>
-        </Pressable>
-        <Pressable onPress={() => switchMode('signup')} style={[styles.modeOption, mode === 'signup' && styles.modeSelected]}>
-          <Text style={[styles.modeText, mode === 'signup' && styles.modeTextSelected]}>Create account</Text>
-        </Pressable>
-      </View>
-
-      {mode === 'signup' ? <Field label="Your name" value={name} onChangeText={setName} placeholder="Name shown in your profile" /> : null}
-      <Field label="Email address" value={email} onChangeText={setEmail} keyboardType="email-address" placeholder="you@example.com" />
-      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry placeholder="At least 8 characters" />
-      <Action title={busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'} onPress={() => void submit()} disabled={busy} />
+      {step === 'email' ? <>
+        <View style={uiField.container}>
+          <Text style={uiField.label}>Email address</Text>
+          <TextInput
+            accessibilityLabel="Email address"
+            style={uiField.input}
+            value={email}
+            onChangeText={setEmail}
+            placeholder="you@example.com"
+            placeholderTextColor="#718398"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            textContentType="none"
+            editable={!busy}
+            returnKeyType="send"
+            onSubmitEditing={() => void sendCode()}
+          />
+        </View>
+        <Action title={busy ? 'Sending code…' : 'Send email code'} onPress={() => void sendCode()} disabled={busy} />
+      </> : <>
+        <View style={uiField.container}>
+          <Text style={uiField.label}>6-digit code</Text>
+          <TextInput
+            accessibilityLabel="Email verification code"
+            style={[uiField.input, styles.codeInput]}
+            value={code}
+            onChangeText={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="000000"
+            placeholderTextColor="#9aa9a0"
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+            autoFocus
+            editable={!busy}
+            maxLength={6}
+            returnKeyType="done"
+            onSubmitEditing={() => void verifyCode()}
+          />
+        </View>
+        <Action title={busy ? 'Checking code…' : 'Verify and continue'} onPress={() => void verifyCode()} disabled={busy} />
+        <View style={styles.codeActions}>
+          <Pressable disabled={busy} onPress={() => void sendCode(true)}><Text style={styles.link}>Resend code</Text></Pressable>
+          <Pressable disabled={busy} onPress={changeEmail}><Text style={styles.link}>Change email</Text></Pressable>
+        </View>
+      </>}
 
       {notice ? <Message error={error}>{notice}</Message> : null}
-      <Text style={styles.secureNote}>🔒  Secure sign-in powered by GymOS</Text>
+      <Text style={styles.secureNote}>🔒  Your email code is used once to securely sign in.</Text>
     </View>
 
     <View style={styles.footer}>
@@ -88,6 +132,12 @@ export default function Login() {
     </View>
   </KeyboardAvoidingView></Page>;
 }
+
+const uiField = StyleSheet.create({
+  container: { gap: 7 },
+  label: { color: colors.muted, fontSize: 11, fontWeight: '800' },
+  input: { height: 50, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.88)', borderWidth: 1, borderColor: '#bdcec2', paddingHorizontal: 15, fontSize: 14, color: colors.ink },
+});
 
 const styles = StyleSheet.create({
   flex: { flex: 1, justifyContent: 'center', gap: 14 },
@@ -98,11 +148,9 @@ const styles = StyleSheet.create({
   brandOS: { color: colors.accent },
   tagline: { color: colors.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1.6 },
   panel: { gap: 14, borderRadius: 25, padding: 20, backgroundColor: 'rgba(255,255,255,0.82)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.96)', shadowColor: '#355643', shadowOpacity: 0.14, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 6 },
-  modeSwitch: { flexDirection: 'row', padding: 4, borderRadius: 14, backgroundColor: 'rgba(56,94,64,0.10)', gap: 4 },
-  modeOption: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 42, borderRadius: 11 },
-  modeSelected: { backgroundColor: colors.lime },
-  modeText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
-  modeTextSelected: { color: colors.ink, fontWeight: '900' },
+  codeInput: { fontSize: 24, fontWeight: '800', textAlign: 'center', letterSpacing: 8 },
+  codeActions: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 3 },
+  link: { color: colors.accent, fontSize: 12, fontWeight: '800', paddingVertical: 5 },
   secureNote: { color: colors.muted, fontSize: 11, textAlign: 'center', marginTop: 1 },
   footer: { alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingBottom: 5 },
   staffLine: { color: colors.muted, fontSize: 11 },

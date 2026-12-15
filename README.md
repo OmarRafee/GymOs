@@ -34,9 +34,9 @@ The project URL and publishable key are supplied in your local environment files
 
 ## Mobile sign-in
 
-The mobile app signs in with an email address and password through Supabase Auth. Email confirmation is disabled in the local Supabase configuration so new accounts can sign in immediately. For the hosted GymOS project, turn off **Confirm email** in Supabase Dashboard → Authentication → Sign In / Providers → Email. This setting is managed by the hosted project and is not changed by editing `supabase/config.toml`.
+The mobile app uses email-only, passwordless sign-in. Enter an email address, receive a one-time code, and enter that code in the app. A new Auth account is created after its first code is verified. No name, password, or profile values are prefilled or sent during sign-in. Use the separate gym member-link code to connect an account to a member record.
 
-New accounts are created in Supabase Auth; their name is saved as Auth user metadata. Use the separate gym member-link code to connect the account to a member record. Account creation without email verification requires **Confirm email** to be off in the hosted Supabase project.
+For the hosted GymOS project, configure both **Magic Link** and **Confirm signup** email templates in Supabase Dashboard → Authentication → Email Templates to include `{{ .Token }}` and send the code instead of `{{ .ConfirmationURL }}`. Keep email confirmation enabled so new accounts must verify the emailed code. The app verifies codes with Supabase Auth `verifyOtp`.
 
 ## Install and run
 
@@ -85,7 +85,7 @@ Use the admin dashboard to add members and issue a 15-minute one-time linking co
 
 ## What's implemented
 
-- Email/password authentication for the local admin dashboard and mobile app. Mobile account creation signs in immediately when hosted Supabase email confirmation is disabled.
+- Email/password authentication for the local admin dashboard; mobile sign-in and account creation use email OTP only.
 - Organization/branch-aware schema, memberships, linked member accounts, attendance, occupancy, classes, class bookings, InBody measurement metadata, private report storage, and audit records.
 - RLS policies for staff roles and linked members.
 - Mobile attendance calendar with visit streak and last-30-day comparisons, plus a personal exercise log for sets, reps, and weight.
