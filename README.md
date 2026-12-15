@@ -7,6 +7,7 @@ GymOS is a pilot-first gym operations platform. This repository contains a local
 - `apps/admin` — local Next.js admin dashboard.
 - `apps/mobile` — Expo + TypeScript app for iOS and Android; designed for Expo Go.
 - `supabase/migrations` — versioned schema, indexes, constraints, RLS, Storage and Realtime setup.
+- `supabase/README.md` — table map, relationship diagram, role rules and migration workflow.
 - `supabase/functions` — trusted member-link and QR check-in functions.
 - `supabase/seed.sql` — synthetic pilot organization, branch, plans, class types and demo records.
 - `prototype` — the original browser-only concept, kept intact for reference. Its local sample data is not connected to Supabase.
@@ -62,17 +63,21 @@ Expo prints a QR code. Open Expo Go on your iPhone, choose **Scan QR code**, and
 The GymOS Cloud project is in region `eu-central-1`. Migrations and seed data are checked into this repo. The initial foundation migration and seed were applied previously. New demo prices, sessions, occupancy, and InBody sample records in `supabase/seed.sql` are not automatically applied to an existing cloud project. Run that SQL from the Supabase SQL Editor after checking the project and reviewing the synthetic rows. After schema changes, authenticate the Supabase CLI and link the project:
 
 ```powershell
-npx supabase login
-npx supabase link --project-ref igzrdlxxwcrpsvphqyiw
-npx supabase db push --remote
+# Install the official CLI on Windows with Scoop (once):
+scoop bucket add supabase https://github.com/supabase/scoop-bucket.git
+scoop install supabase
+
+supabase login
+supabase link --project-ref igzrdlxxwcrpsvphqyiw
+supabase db push --remote
 ```
 
 Deploy Edge Functions after linking:
 
 ```powershell
-npx supabase functions deploy create-member-link-code --project-ref igzrdlxxwcrpsvphqyiw
-npx supabase functions deploy member-qr --project-ref igzrdlxxwcrpsvphqyiw
-npx supabase functions deploy check-in --project-ref igzrdlxxwcrpsvphqyiw
+supabase functions deploy create-member-link-code --project-ref igzrdlxxwcrpsvphqyiw
+supabase functions deploy member-qr --project-ref igzrdlxxwcrpsvphqyiw
+supabase functions deploy check-in --project-ref igzrdlxxwcrpsvphqyiw
 ```
 
 The functions use Supabase-managed `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` inside the Edge runtime. No service-role key belongs in a client or GitHub.
@@ -97,11 +102,15 @@ Use the admin dashboard to add members and issue a 15-minute one-time linking co
 - Gym-selected QR/NFC/both pass mode. QR is usable in Expo Go; an NFC-only gym requires compatible NFC hardware and a native iOS development build.
 - Home screen guest registration, subject to the gym invitation policy and per-day limit.
 - Personal exercise creation and saved weight/reps/sets history, plus attendance calendar and trends.
+- A single exercise dropdown with a reusable workout form and recent-session comparison.
+- Expanded InBody scan details for body composition, ratios, visceral fat, metabolic rate, score, control targets and segmental mass when available.
+- Per-plan guest-pass and freeze-day limits enforced by Supabase, with guest visits linked to the granting membership.
+- Personal goals, gym announcements, and owner tools in the member app to edit plan prices and allowances, branch capacity, guest rules, pass mode, announcements and owner grants.
 - Admin dashboard restricted to active owners, with member creation/link codes, manual attendance, live metrics, class scheduling, live plan-price editing, guest settings, pass mode, InBody entry, and owner promotion for existing accounts.
 - Seeded synthetic organization, Downtown Club branch, plans, class types, members, and attendance data.
 
 ## Not in the pilot yet
 
-Payment gateway, real gym vendor integrations, NFC hardware, push notifications, waitlist promotion, personal training packages/credits, nutrition plans, automatic InBody device import, private report-file upload/viewer, and production deployment. Manual InBody values can be entered by authorized staff; member-visible results appear in the mobile app. QR check-in works through the camera scanner. NFC is not enabled in Expo Go; NFC requires a compatible native module and usually a custom development build, so the app keeps QR as the working option and the database integration path can be added after the gym identifies its access-control vendor.
+Payment gateway, real gym vendor integrations, NFC hardware, push notifications, waitlist promotion, personal training packages/credits, nutrition plans, automatic InBody device import, private report-file preview/download, and production deployment. Manual InBody values can be entered by authorized staff; member-visible results appear in the mobile app. QR check-in works through the camera scanner. NFC is not enabled in Expo Go; NFC requires a compatible native module and usually a custom development build, so QR remains the usable Expo Go option until the gym identifies compatible hardware.
 
 The `prototype` folder is an offline concept only; do not use its numbers for business decisions.

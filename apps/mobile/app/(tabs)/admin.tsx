@@ -6,6 +6,7 @@ import { Action, Card, Message, Page, Title, colors, ui } from '@/lib/ui';
 
 type PassMode = 'qr' | 'nfc' | 'both';
 type Snapshot = { members: number; activePlans: number; upcomingClasses: number };
+type Plan = { id: string; name: string; duration_days: number; price_minor: number; currency: string; guest_passes_per_period: number; freeze_days_per_period: number };
 
 export default function Admin() {
   const { session } = useSession();
@@ -16,6 +17,9 @@ export default function Admin() {
   const [guestLimit, setGuestLimit] = useState(1);
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [snapshot, setSnapshot] = useState<Snapshot>({ members: 0, activePlans: 0, upcomingClasses: 0 });
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [branch, setBranch] = useState<{ id: string; name: string; capacity: number | null } | null>(null);
+  const [announcement, setAnnouncement] = useState({ title: '', body: '' });
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -29,16 +33,19 @@ export default function Admin() {
     const orgId = roleRows?.[0]?.organization_id;
     if (!orgId) { setIsOwner(false); return; }
     setIsOwner(true); setOrganizationId(orgId);
-    const [feature, members, activePlans, upcoming] = await Promise.all([
+    const [feature, members, activePlans, upcoming, planRows, branchRows] = await Promise.all([
       supabase.from('member_app_features').select('member_pass_mode,allow_guest_invitations,max_guest_invites_per_day').eq('organization_id', orgId).maybeSingle(),
       supabase.from('members').select('id', { count: 'exact', head: true }).eq('organization_id', orgId),
       supabase.from('membership_plans').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('is_active', true),
       supabase.from('classes').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'scheduled').gte('starts_at', new Date().toISOString()),
+      supabase.from('membership_plans').select('id,name,duration_days,price_minor,currency,guest_passes_per_period,freeze_days_per_period').eq('organization_id',orgId).eq('is_active',true).order('price_minor'),
+      supabase.from('branches').select('id,name,capacity').eq('organization_id',orgId).eq('is_active',true).order('name').limit(1),
     ]);
     setPassMode((feature.data?.member_pass_mode ?? 'qr') as PassMode);
     setGuestEnabled(Boolean(feature.data?.allow_guest_invitations));
     setGuestLimit(feature.data?.max_guest_invites_per_day ?? 1);
     setSnapshot({ members: members.count ?? 0, activePlans: activePlans.count ?? 0, upcomingClasses: upcoming.count ?? 0 });
+    setPlans((planRows.data ?? []) as Plan[]); setBranch(branchRows.data?.[0] ?? null);
   }
 
   async function saveSettings() {
@@ -59,6 +66,22 @@ export default function Admin() {
     setBusy(false); setError(Boolean(grantError));
     setMessage(grantError ? (grantError.message.includes('ACCOUNT_NOT_FOUND') ? 'That email needs to create a GymOS login first.' : grantError.message) : 'Owner access granted to the existing account.');
     if (!grantError) setNewAdminEmail('');
+  }
+
+  async function savePlan(plan: Plan) {
+    if (!supabase) return; setBusy(true); setMessage(''); setError(false);
+    const { error: e } = await supabase.from('membership_plans').update({ price_minor: plan.price_minor, guest_passes_per_period: plan.guest_passes_per_period, freeze_days_per_period: plan.freeze_days_per_period }).eq('id', plan.id);
+    setBusy(false); setError(Boolean(e)); setMessage(e?.message ?? `${plan.name} saved.`);
+  }
+  async function saveCapacity() {
+    if (!supabase || !branch?.capacity) return; setBusy(true);
+    const { error: e } = await supabase.from('branches').update({ capacity: branch.capacity }).eq('id', branch.id);
+    setBusy(false); setError(Boolean(e)); setMessage(e?.message ?? `${branch.name} capacity saved.`);
+  }
+  async function publishAnnouncement() {
+    if (!supabase || !organizationId || !announcement.title.trim() || !announcement.body.trim()) return;
+    setBusy(true); const { error: e } = await supabase.from('gym_announcements').insert({ organization_id: organizationId, title: announcement.title.trim(), body: announcement.body.trim(), created_by: session?.user.id });
+    setBusy(false); setError(Boolean(e)); setMessage(e?.message ?? 'Announcement published to member apps.'); if (!e) setAnnouncement({ title: '', body: '' });
   }
 
   return <Page safeTop><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 116 }}>
@@ -84,7 +107,14 @@ export default function Admin() {
         <TextInput value={newAdminEmail} onChangeText={setNewAdminEmail} keyboardType="email-address" autoCapitalize="none" placeholder="admin@example.com" style={styles.input} />
         <Action title={busy ? 'Updating…' : 'Grant owner access'} onPress={() => void addAdmin()} disabled={busy || !newAdminEmail.trim()} secondary />
       </Card>
-      <Card><Text style={ui.strong}>Manage the gym</Text><Text style={ui.muted}>Use the local admin dashboard for member records, live attendance, class scheduling, plans, InBody entries, and invitation management.</Text></Card>
+      <Card><Text style={ui.strong}>Branch capacity</Text><Text style={ui.muted}>Occupancy percentage uses this location’s configured maximum.</Text>
+        {branch ? <><Text style={ui.label}>{branch.name.toUpperCase()} · PEOPLE</Text><TextInput value={String(branch.capacity ?? '')} onChangeText={value => setBranch({ ...branch, capacity: Number(value) || null })} keyboardType="number-pad" style={styles.input}/><Action title={busy ? 'Saving…' : 'Save capacity'} onPress={() => void saveCapacity()} disabled={busy || !branch.capacity} secondary/></> : <Text style={ui.muted}>No active branch available.</Text>}
+      </Card>
+      <Card><Text style={ui.strong}>Plan prices and rules</Text><Text style={ui.muted}>Update live prices, guest passes per plan, and freeze day allowances.</Text>
+        {plans.map(plan => <View key={plan.id} style={styles.planBox}><Text style={ui.strong}>{plan.name} · {plan.duration_days} days</Text><View style={styles.planFields}><View style={{flex:1}}><Text style={ui.label}>PRICE · {plan.currency}</Text><TextInput value={(plan.price_minor/100).toFixed(0)} onChangeText={value => setPlans(rows => rows.map(row => row.id===plan.id ? {...row,price_minor:Math.max(0,Math.round(Number(value||0)*100))} : row))} keyboardType="number-pad" style={styles.input}/></View><View style={{flex:1}}><Text style={ui.label}>GUESTS</Text><TextInput value={String(plan.guest_passes_per_period)} onChangeText={value => setPlans(rows => rows.map(row => row.id===plan.id ? {...row,guest_passes_per_period:Math.max(0,Number(value)||0)} : row))} keyboardType="number-pad" style={styles.input}/></View><View style={{flex:1}}><Text style={ui.label}>FREEZE DAYS</Text><TextInput value={String(plan.freeze_days_per_period)} onChangeText={value => setPlans(rows => rows.map(row => row.id===plan.id ? {...row,freeze_days_per_period:Math.max(0,Number(value)||0)} : row))} keyboardType="number-pad" style={styles.input}/></View></View><Action title={busy ? 'Saving…' : 'Save plan'} onPress={() => void savePlan(plan)} disabled={busy} secondary/></View>)}
+      </Card>
+      <Card><Text style={ui.strong}>Post a gym update</Text><TextInput value={announcement.title} onChangeText={title => setAnnouncement(current => ({ ...current, title }))} maxLength={120} placeholder="Announcement title" style={styles.input}/><TextInput value={announcement.body} onChangeText={body => setAnnouncement(current => ({ ...current, body }))} maxLength={4000} multiline placeholder="Message for members" style={[styles.input,{height:100,paddingTop:12,textAlignVertical:'top'}]}/><Action title={busy ? 'Publishing…' : 'Publish update'} onPress={() => void publishAnnouncement()} disabled={busy || !announcement.title.trim() || !announcement.body.trim()} secondary/></Card>
+      <Card><Text style={ui.strong}>Manage the gym</Text><Text style={ui.muted}>Use the local admin dashboard for member records, live attendance, class scheduling, full InBody entries, and guest management.</Text></Card>
     </>}
   </ScrollView></Page>;
 }
@@ -96,4 +126,6 @@ const styles = {
   choiceText: { color: colors.accent, fontSize: 12, fontWeight: '900' as const },
   toggle: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'center' as const, paddingVertical: 10 },
   input: { height: 46, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.88)', borderWidth: 1, borderColor: colors.line, paddingHorizontal: 13, color: colors.ink, fontSize: 14 },
+  planBox: { gap: 8, paddingTop: 12, marginTop: 8, borderTopWidth: 1, borderTopColor: colors.line },
+  planFields: { flexDirection: 'row' as const, gap: 7 },
 };

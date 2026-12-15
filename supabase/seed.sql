@@ -12,12 +12,12 @@ insert into public.member_app_features(organization_id,allow_guest_invitations,m
 values('10000000-0000-4000-8000-000000000001',true,1)
 on conflict (organization_id) do update set allow_guest_invitations=excluded.allow_guest_invitations,max_guest_invites_per_day=excluded.max_guest_invites_per_day,updated_at=now();
 
-insert into public.membership_plans(id,organization_id,name,description,duration_days,price_minor,currency)
+insert into public.membership_plans(id,organization_id,name,description,duration_days,price_minor,currency,guest_passes_per_period,freeze_days_per_period)
 values
-  ('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Monthly Flex','Full gym access for 30 days.',30,120000,'EGP'),
-  ('30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','Quarterly','90 days of gym access with a small bundle discount.',90,330000,'EGP'),
-  ('30000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','Annual','365 days of gym access at the best monthly value.',365,1200000,'EGP')
-on conflict (organization_id,name) do update set description=excluded.description,duration_days=excluded.duration_days,price_minor=excluded.price_minor,currency=excluded.currency,is_active=true;
+  ('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Monthly Flex','Full gym access for 30 days.',30,120000,'EGP',1,3),
+  ('30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','Quarterly','90 days of gym access with a small bundle discount.',90,330000,'EGP',3,10),
+  ('30000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','Annual','365 days of gym access at the best monthly value.',365,1200000,'EGP',12,30)
+on conflict (organization_id,name) do update set description=excluded.description,duration_days=excluded.duration_days,price_minor=excluded.price_minor,currency=excluded.currency,is_active=true,guest_passes_per_period=excluded.guest_passes_per_period,freeze_days_per_period=excluded.freeze_days_per_period;
 
 insert into public.trainers(id,organization_id,branch_id,display_name,specialties,status)
 values
@@ -55,6 +55,9 @@ values
   ('70000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000003','30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001',now()-interval '120 days',now()-interval '90 days','expired')
 on conflict (id) do nothing;
 
+update public.member_invitations set membership_id='70000000-0000-4000-8000-000000000001'
+where id='f0000000-0000-4000-8000-000000000001';
+
 insert into public.membership_events(id,organization_id,membership_id,event_type,occurred_at,reason)
 values
   ('80000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001','activated',now()-interval '3 days','Synthetic demo seed'),
@@ -91,11 +94,11 @@ values('b0000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000
 on conflict (id) do update set captured_at=excluded.captured_at,inside_count=excluded.inside_count,capacity=excluded.capacity;
 
 -- Synthetic, member-visible comparison results for the linked demo member.
-insert into public.inbody_measurements(id,organization_id,member_id,measured_at,weight_kg,body_fat_percent,muscle_mass_kg,source,member_visible)
+insert into public.inbody_measurements(id,organization_id,member_id,measured_at,weight_kg,body_fat_percent,muscle_mass_kg,source,member_visible,height_cm,bmi,total_body_water_l,protein_kg,minerals_kg,body_fat_mass_kg,skeletal_muscle_mass_kg,waist_hip_ratio,visceral_fat_level,ecw_tbw_ratio,basal_metabolic_rate_kcal,inbody_score,target_weight_kg,weight_control_kg,fat_control_kg,muscle_control_kg,segmental_lean_mass,segmental_fat_mass)
 values
-  ('d0000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001',now()-interval '35 days',82.4,25.2,33.1,'inbody_import',true),
-  ('d0000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001',now()-interval '5 days',81.7,24.6,33.4,'inbody_import',true)
-on conflict (id) do update set measured_at=excluded.measured_at,weight_kg=excluded.weight_kg,body_fat_percent=excluded.body_fat_percent,muscle_mass_kg=excluded.muscle_mass_kg,member_visible=true;
+  ('d0000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001',now()-interval '35 days',82.4,25.2,33.1,'inbody_import',true,178,26.0,42.1,11.2,3.9,20.7,33.1,0.91,9,0.382,1715,74,75, -7.4,-5.8,-1.6,'{"right_arm":3.2,"left_arm":3.1,"trunk":25.4,"right_leg":9.0,"left_leg":8.9}'::jsonb,'{"right_arm":1.2,"left_arm":1.2,"trunk":10.8,"right_leg":3.2,"left_leg":3.1}'::jsonb),
+  ('d0000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001',now()-interval '5 days',81.7,24.6,33.4,'inbody_import',true,178,25.8,42.5,11.3,3.9,20.1,33.4,0.90,8,0.381,1724,76,75,-6.7,-5.1,-1.6,'{"right_arm":3.3,"left_arm":3.2,"trunk":25.6,"right_leg":9.1,"left_leg":9.0}'::jsonb,'{"right_arm":1.2,"left_arm":1.2,"trunk":10.4,"right_leg":3.1,"left_leg":3.1}'::jsonb)
+on conflict (id) do update set measured_at=excluded.measured_at,weight_kg=excluded.weight_kg,body_fat_percent=excluded.body_fat_percent,muscle_mass_kg=excluded.muscle_mass_kg,member_visible=true,height_cm=excluded.height_cm,bmi=excluded.bmi,total_body_water_l=excluded.total_body_water_l,protein_kg=excluded.protein_kg,minerals_kg=excluded.minerals_kg,body_fat_mass_kg=excluded.body_fat_mass_kg,skeletal_muscle_mass_kg=excluded.skeletal_muscle_mass_kg,waist_hip_ratio=excluded.waist_hip_ratio,visceral_fat_level=excluded.visceral_fat_level,ecw_tbw_ratio=excluded.ecw_tbw_ratio,basal_metabolic_rate_kcal=excluded.basal_metabolic_rate_kcal,inbody_score=excluded.inbody_score,target_weight_kg=excluded.target_weight_kg,weight_control_kg=excluded.weight_control_kg,fat_control_kg=excluded.fat_control_kg,muscle_control_kg=excluded.muscle_control_kg,segmental_lean_mass=excluded.segmental_lean_mass,segmental_fat_mass=excluded.segmental_fat_mass;
 
 -- Sample workout history demonstrates saved load and rep progress.
 insert into public.workout_logs(id,organization_id,member_id,exercise_id,performed_at,weight_kg,reps,sets)

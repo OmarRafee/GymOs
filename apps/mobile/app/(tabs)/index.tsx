@@ -15,6 +15,8 @@ export default function Home() {
   const [occupancy, setOccupancy] = useState<Occupancy | null>(null);
   const [allowInvitations, setAllowInvitations] = useState(false);
   const [guestLimit, setGuestLimit] = useState(1);
+  const [planGuestAllowance, setPlanGuestAllowance] = useState(0);
+  const [planGuestUsed, setPlanGuestUsed] = useState(0);
   const [guestName, setGuestName] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
@@ -54,8 +56,8 @@ export default function Home() {
     setMember(row);
 
     const [planResult, occupancyResult, featureResult] = await Promise.all([
-      supabase.from('memberships').select('status,starts_at,ends_at,freeze_until,membership_plans(name)')
-        .eq('member_id', row.id).order('ends_at', { ascending: false }).limit(1).maybeSingle(),
+      supabase.from('memberships').select('id,status,starts_at,ends_at,freeze_until,membership_plans(name,guest_passes_per_period)')
+        .eq('member_id', row.id).eq('status','active').lte('starts_at',new Date().toISOString()).gte('ends_at',new Date().toISOString()).order('ends_at', { ascending: false }).limit(1).maybeSingle(),
       row.home_branch_id
         ? supabase.rpc('get_branch_occupancy', { p_branch_id: row.home_branch_id })
         : Promise.resolve({ data: null, error: null }),
@@ -64,6 +66,13 @@ export default function Home() {
     if (planResult.error) setError(planResult.error.message);
     if (occupancyResult.error) setError(occupancyResult.error.message);
     setMembership(planResult.data);
+    const nestedPlan = Array.isArray(planResult.data?.membership_plans) ? planResult.data.membership_plans[0] : planResult.data?.membership_plans;
+    const allowance = Number((nestedPlan as { guest_passes_per_period?: number } | null)?.guest_passes_per_period ?? 0);
+    setPlanGuestAllowance(allowance);
+    if (planResult.data?.id) {
+      const { count } = await supabase.from('member_invitations').select('id',{count:'exact',head:true}).eq('membership_id',planResult.data.id).neq('status','cancelled');
+      setPlanGuestUsed(count ?? 0);
+    } else setPlanGuestUsed(0);
     setOccupancy(((occupancyResult.data ?? []) as Occupancy[])[0] ?? null);
     setAllowInvitations(Boolean(featureResult.data?.allow_guest_invitations));
     setGuestLimit(featureResult.data?.max_guest_invites_per_day ?? 1);
@@ -79,7 +88,8 @@ export default function Home() {
       p_guest_phone: guestPhone.trim() || null, p_visit_on: visitOn,
     });
     setInviteBusy(false);
-    if (inviteError) { setInviteMessage(inviteError.message.includes('DAILY_GUEST_LIMIT_REACHED') ? 'Your daily guest limit has been reached.' : inviteError.message); return; }
+    if (inviteError) { setInviteMessage(inviteError.message.includes('DAILY_GUEST_LIMIT_REACHED') ? 'Your daily guest limit has been reached.' : inviteError.message.includes('PLAN_GUEST_LIMIT_REACHED') ? 'Your membership guest allowance has been used.' : inviteError.message.includes('PLAN_DOES_NOT_ALLOW_GUESTS') ? 'Guest passes are not included with your current plan.' : inviteError.message); return; }
+    setPlanGuestUsed(value => value + 1);
     setGuestName(''); setGuestEmail(''); setGuestPhone('');
     setInviteMessage('Friend registered. They can check in at the front desk.');
   }
@@ -133,7 +143,7 @@ export default function Home() {
 
       {allowInvitations ? <Card>
         <Text style={ui.label}>BRING A FRIEND</Text><Text style={styles.sectionTitle}>Register a guest</Text>
-        <Text style={ui.muted}>Up to {guestLimit} guest {guestLimit === 1 ? 'visit' : 'visits'} each day.</Text>
+        <Text style={ui.muted}>Plan passes used: {planGuestUsed} / {planGuestAllowance}. Daily gym limit: {guestLimit}.</Text>
         <TextInput value={guestName} onChangeText={setGuestName} placeholder="Friend’s full name" placeholderTextColor="#718398" style={styles.guestInput} />
         <TextInput value={guestEmail} onChangeText={setGuestEmail} keyboardType="email-address" autoCapitalize="none" placeholder="Email (or enter phone below)" placeholderTextColor="#718398" style={styles.guestInput} />
         <TextInput value={guestPhone} onChangeText={setGuestPhone} keyboardType="phone-pad" placeholder="Phone (or enter email above)" placeholderTextColor="#718398" style={styles.guestInput} />
@@ -146,6 +156,15 @@ export default function Home() {
       <View style={styles.grid}>
         <Link href="/(tabs)/card" asChild><Pressable style={styles.quickTile}><Text style={styles.quickIcon}>▣</Text><Text style={styles.quickTitle}>Digital pass</Text><Text style={ui.muted}>Your member QR card</Text></Pressable></Link>
         <Link href="/inbody" asChild><Pressable style={styles.quickTile}><Text style={styles.quickIcon}>◉</Text><Text style={styles.quickTitle}>Body progress</Text><Text style={ui.muted}>InBody measurements</Text></Pressable></Link>
+      </View>
+
+      <View style={styles.grid}>
+        <Link href="/announcements" asChild><Pressable style={styles.quickTile}><Text style={styles.quickIcon}>◉</Text><Text style={styles.quickTitle}>Gym updates</Text><Text style={ui.muted}>News and schedule changes</Text></Pressable></Link>
+        <Link href="/goals" asChild><Pressable style={styles.quickTile}><Text style={styles.quickIcon}>◎</Text><Text style={styles.quickTitle}>My goals</Text><Text style={ui.muted}>Targets and progress</Text></Pressable></Link>
+      </View>
+      <View style={styles.grid}>
+        <Link href="/guest-history" asChild><Pressable style={styles.quickTile}><Text style={styles.quickIcon}>♧</Text><Text style={styles.quickTitle}>Guest history</Text><Text style={ui.muted}>Your registered friends</Text></Pressable></Link>
+        <Link href="/feedback" asChild><Pressable style={styles.quickTile}><Text style={styles.quickIcon}>✎</Text><Text style={styles.quickTitle}>Share feedback</Text><Text style={ui.muted}>Message the gym team</Text></Pressable></Link>
       </View>
 
       <View style={ui.row}><Text style={styles.sectionTitle}>UP NEXT</Text></View>
