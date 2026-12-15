@@ -51,7 +51,7 @@ export default function DigitalCard() {
     else setToken(result.data?.qr ?? '');
   }
 
-  return <Page>
+  return <Page safeTop>
     <Title eyebrow="YOUR DIGITAL CARD">Gym entry pass</Title>
     {error ? <Message error>{error}</Message> : null}
     <Card dark>

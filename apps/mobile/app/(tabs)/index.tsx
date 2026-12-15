@@ -90,7 +90,7 @@ export default function Home() {
   const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening';
   const expiry = membership?.ends_at ? new Date(membership.ends_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not available';
 
-  return <Page><ScrollView contentContainerStyle={{ gap: 13, paddingBottom: 112 }} showsVerticalScrollIndicator={false}>
+  return <Page safeTop><ScrollView contentContainerStyle={{ gap: 13, paddingBottom: 112 }} showsVerticalScrollIndicator={false}>
     <View style={styles.topbar}>
       <Text style={styles.brand}>GYM<Text style={{ color: colors.accent }}>OS</Text></Text>
       <View style={styles.avatar}><Text style={styles.avatarText}>{member ? member.first_name.slice(0, 1).toUpperCase() : 'G'}</Text></View>

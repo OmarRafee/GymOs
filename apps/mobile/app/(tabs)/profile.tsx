@@ -16,7 +16,7 @@ function MenuRow({ icon, label, detail, href }: {
   icon: string;
   label: string;
   detail: string;
-  href: '/(tabs)/membership' | '/(tabs)/card' | '/(tabs)/classes' | '/link-member' | '/inbody';
+  href: '/link-member';
 }) {
   return <Link href={href} asChild>
     <Pressable style={({ pressed }) => [styles.menuRow, pressed && { opacity: 0.68 }]}>
@@ -76,7 +76,7 @@ export default function Profile() {
   const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2)
     .map((part: string) => part[0]?.toUpperCase()).join('') || 'G';
 
-  return <Page>
+  return <Page safeTop>
     <ScrollView contentContainerStyle={{ gap: 15, paddingBottom: 112 }} showsVerticalScrollIndicator={false}>
       <Title eyebrow="YOUR ACCOUNT">Profile</Title>
       {error ? <Message error>{error}</Message> : null}
@@ -103,22 +103,9 @@ export default function Profile() {
         </Card>
 
         <View style={{ gap: 9 }}>
-          <Text style={ui.label}>YOUR GYM</Text>
+          <Text style={ui.label}>GYM ACCOUNT</Text>
           <Card>
-            <MenuRow icon="▤" label="Plan & history" detail="Membership details, freeze and resume" href="/(tabs)/membership" />
-            <View style={styles.separator} />
-            <MenuRow icon="▣" label="Digital member card" detail="Your secure, refreshing check-in QR" href="/(tabs)/card" />
-            <View style={styles.separator} />
-            <MenuRow icon="▦" label="Class schedule" detail="Browse and book club sessions" href="/(tabs)/classes" />
-            <View style={styles.separator} />
-            <MenuRow icon="◈" label="InBody progress" detail="View measurements shared by your gym" href="/inbody" />
-          </Card>
-        </View>
-
-        <View style={{ gap: 9 }}>
-          <Text style={ui.label}>ACCOUNT & PRIVACY</Text>
-          <Card>
-            <MenuRow icon="◎" label="Gym account connection" detail={member ? 'Your club member record is connected' : 'Link an existing club membership'} href="/link-member" />
+            <MenuRow icon="◎" label={member ? 'Gym membership linked' : 'Link your gym membership'} detail={member ? 'Your club member record is connected' : 'Connect an existing club membership'} href="/link-member" />
           </Card>
         </View>
 
@@ -156,7 +143,6 @@ const styles = {
   menuTitle: { color: colors.ink, fontSize: 12, fontWeight: '900' as const },
   menuDetail: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   chevron: { color: '#819188', fontSize: 25, marginRight: 3 },
-  separator: { height: 1, backgroundColor: 'rgba(50,75,58,0.09)', marginLeft: 50 },
   securityTitle: { color: colors.ink, fontSize: 12, fontWeight: '900' as const },
   footer: { color: '#809086', fontSize: 9, fontWeight: '800' as const, letterSpacing: 1.4, textAlign: 'center' as const, marginTop: 1 },
 };

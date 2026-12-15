@@ -1,6 +1,8 @@
 import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { BlurView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/lib/ui';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
@@ -17,6 +19,7 @@ const icons: Record<string, string> = {
 
 export default function TabLayout() {
   const { session } = useSession();
+  const insets = useSafeAreaInsets();
   const [isOwner, setIsOwner] = useState(false);
   useEffect(() => {
     let active = true;
@@ -37,34 +40,38 @@ export default function TabLayout() {
     tabBarHideOnKeyboard: true,
     tabBarStyle: {
       position: 'absolute',
-      left: 15,
-      right: 15,
-      bottom: 10,
-      height: 72,
-      paddingTop: 8,
-      paddingBottom: 8,
-      borderTopWidth: 1,
-      borderTopColor: 'rgba(255,255,255,0.96)',
-      borderRadius: 21,
-      backgroundColor: 'rgba(255,255,255,0.88)',
+      left: 16,
+      right: 16,
+      bottom: Math.max(12, insets.bottom + 8),
+      height: 68,
+      paddingTop: 5,
+      paddingBottom: 5,
+      borderTopWidth: 0,
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.82)',
+      borderRadius: 26,
+      backgroundColor: 'rgba(255,255,255,0.28)',
+      overflow: 'hidden',
       shadowColor: '#355643',
-      shadowOpacity: 0.16,
-      shadowRadius: 20,
-      shadowOffset: { width: 0, height: 8 },
-      elevation: 14,
+      shadowOpacity: 0.13,
+      shadowRadius: 22,
+      shadowOffset: { width: 0, height: 9 },
+      elevation: 12,
     },
-    tabBarLabelStyle: { fontSize: 10, fontWeight: '800', marginTop: 2 },
+    tabBarBackground: () => <BlurView tint="light" intensity={84} style={StyleSheet.absoluteFill} />,
+    tabBarItemStyle: { paddingVertical: 1 },
+    tabBarLabelStyle: { fontSize: 10, fontWeight: '700', marginTop: 1 },
     tabBarIcon: ({ color, focused }) => <View style={{
       alignItems: 'center',
       justifyContent: 'center',
       width: 35,
       height: 31,
-      borderRadius: 11,
-      backgroundColor: focused ? 'rgba(184,223,112,0.32)' : 'transparent',
+      borderRadius: 14,
+      backgroundColor: focused ? 'rgba(71,119,77,0.12)' : 'transparent',
       borderWidth: focused ? 1 : 0,
-      borderColor: 'rgba(71,119,77,0.35)',
+      borderColor: 'rgba(71,119,77,0.20)',
     }}>
-      <Text accessibilityElementsHidden style={{ color, fontSize: 21, lineHeight: 25, fontWeight: '800' }}>{icons[route.name]}</Text>
+      <Text accessibilityElementsHidden style={{ color, fontSize: 21, lineHeight: 25, fontWeight: focused ? '800' : '600' }}>{icons[route.name]}</Text>
     </View>,
   })}>
     <Tabs.Screen name="index" options={{ title: 'Home', tabBarAccessibilityLabel: 'Home' }} />

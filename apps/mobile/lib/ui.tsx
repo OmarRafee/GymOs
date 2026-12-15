@@ -1,4 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export const colors = {
   ink: '#17251d',
@@ -8,18 +9,18 @@ export const colors = {
   lime: '#b8df70',
   deep: '#1b3325',
   white: '#ffffff',
-  glass: 'rgba(255,255,255,0.78)',
+  glass: 'rgba(255,255,255,0.70)',
   accent: '#47774d',
   mint: '#287bb5',
 };
 
-export function Page({ children }: { children: React.ReactNode }) {
-  return <View style={styles.page}>
+export function Page({ children, safeTop = false }: { children: React.ReactNode; safeTop?: boolean }) {
+  return <SafeAreaView edges={safeTop ? ['top', 'left', 'right'] : []} style={styles.page}>
     <View pointerEvents="none" style={styles.ambientTop} />
     <View pointerEvents="none" style={styles.ambientLeft} />
     <View pointerEvents="none" style={styles.ambientBottom} />
     <View style={styles.content}>{children}</View>
-  </View>;
+  </SafeAreaView>;
 }
 
 export function Title({ eyebrow, children }: { eyebrow?: string; children: React.ReactNode }) {
@@ -71,7 +72,7 @@ export const ui = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.canvas, paddingHorizontal: 18, paddingTop: 12, overflow: 'hidden' },
+  page: { flex: 1, backgroundColor: colors.canvas, paddingHorizontal: 18, paddingTop: 10, overflow: 'hidden' },
   content: { flex: 1, zIndex: 1 },
   ambientTop: { position: 'absolute', top: -160, right: -90, width: 340, height: 340, borderRadius: 170, backgroundColor: '#d6eacb', opacity: 0.78 },
   ambientLeft: { position: 'absolute', top: '38%', left: -180, width: 300, height: 300, borderRadius: 150, backgroundColor: '#dce9f0', opacity: 0.72 },
@@ -79,11 +80,11 @@ const styles = StyleSheet.create({
   title: { gap: 5, marginTop: 8, marginBottom: 4 },
   eyebrow: { fontSize: 10, letterSpacing: 1.7, color: colors.accent, fontWeight: '900' },
   titleText: { color: colors.ink, fontSize: 28, lineHeight: 35, fontWeight: '900', letterSpacing: -0.6 },
-  card: { backgroundColor: 'rgba(255,255,255,0.78)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.94)', borderRadius: 22, padding: 17, gap: 11, shadowColor: '#355643', shadowOpacity: 0.10, shadowRadius: 20, shadowOffset: { width: 0, height: 9 }, elevation: 4 },
+  card: { backgroundColor: colors.glass, borderWidth: 1, borderColor: 'rgba(255,255,255,0.84)', borderRadius: 22, padding: 17, gap: 11, shadowColor: '#355643', shadowOpacity: 0.09, shadowRadius: 20, shadowOffset: { width: 0, height: 9 }, elevation: 4 },
   darkCard: { backgroundColor: 'rgba(225,239,225,0.78)', borderColor: 'rgba(178,207,179,0.8)' },
   action: { minHeight: 48, borderRadius: 15, backgroundColor: colors.lime, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   actionText: { color: '#101820', fontSize: 13, fontWeight: '900', letterSpacing: 0.2 },
-  secondary: { backgroundColor: 'rgba(255,255,255,0.68)', borderWidth: 1, borderColor: colors.line },
+  secondary: { backgroundColor: 'rgba(255,255,255,0.56)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.90)' },
   secondaryText: { color: colors.ink },
   disabled: { opacity: 0.5 },
   pressed: { transform: [{ scale: 0.985 }], opacity: 0.9 },

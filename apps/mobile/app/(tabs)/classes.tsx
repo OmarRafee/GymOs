@@ -85,7 +85,7 @@ export default function Classes() {
 
   const date = (value: string) => new Date(value).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-  return <Page><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
+  return <Page safeTop><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
     <Title eyebrow="MOVE WITH US">Classes</Title>
     <Text style={ui.muted}>Find your next favorite session and manage your bookings.</Text>
     {error ? <Message error>{error}</Message> : null}

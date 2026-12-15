@@ -61,7 +61,7 @@ export default function Admin() {
     if (!grantError) setNewAdminEmail('');
   }
 
-  return <Page><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 116 }}>
+  return <Page safeTop><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 116 }}>
     <Title eyebrow="OWNER WORKSPACE">Gym admin</Title>
     <Text style={ui.muted}>Member tabs stay available. This tab appears only for gym owners.</Text>
     {!isOwner ? <Card><Text style={ui.strong}>Admin access required</Text><Text style={ui.muted}>Only an active gym owner can open this area.</Text></Card> : <>

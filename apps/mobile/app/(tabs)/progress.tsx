@@ -139,7 +139,7 @@ export default function Progress() {
     setMonth(current => new Date(current.getFullYear(), current.getMonth() + offset, 1));
   }
 
-  return <Page><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 116 }} showsVerticalScrollIndicator={false}>
+  return <Page safeTop><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 116 }} showsVerticalScrollIndicator={false}>
     <Title eyebrow="YOUR TRAINING">Progress</Title>
     <Text style={ui.muted}>See your gym routine, attendance rhythm, and strength changes over time.</Text>
     {notice ? <Message error={error}>{notice}</Message> : null}

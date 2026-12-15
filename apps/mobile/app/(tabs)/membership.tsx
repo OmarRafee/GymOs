@@ -78,7 +78,7 @@ export default function Membership() {
 
   const date = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
-  return <Page><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+  return <Page safeTop><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
     <Title eyebrow="YOUR MEMBERSHIP">Plan & history</Title>
     {error ? <Message error>{error}</Message> : null}
     {message ? <Message>{message}</Message> : null}
