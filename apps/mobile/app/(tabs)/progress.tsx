@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Link } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
@@ -10,7 +10,7 @@ type WorkoutLog = { id: string; exercise_id: string; performed_at: string; weigh
 type CheckIn = { occurred_at: string };
 type Draft = { weight: string; reps: string; sets: string };
 const weekDays = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const emptyDraft = { weight: '', reps: '', sets: '3' };
+const emptyDraft = { weight: '', reps: '', sets: '' };
 
 export default function Progress() {
   const { session } = useSession();
@@ -43,8 +43,6 @@ export default function Progress() {
     if (failed) { setNotice(failed.message); setError(true); }
     const exerciseRows = (exerciseResult.data ?? []) as Exercise[]; const logRows = (logResult.data ?? []) as WorkoutLog[];
     setExercises(exerciseRows); setSelectedId(current => current || exerciseRows[0]?.id || ''); setLogs(logRows); setCheckIns((checkInResult.data ?? []) as CheckIn[]);
-    const last = logRows.find(row => row.exercise_id === (exerciseRows[0]?.id ?? ''));
-    if (last) setDraft({ weight: String(last.weight_kg), reps: String(last.reps), sets: String(last.sets) });
     setLoading(false);
   } void load(); return () => { active = false; }; }, [session?.user.id]);
 
@@ -76,7 +74,22 @@ export default function Progress() {
     setBusy(false); if (saveError) { setError(true); setNotice(saveError.code === '23505' ? 'You already have an exercise with that name.' : saveError.message); return; }
     setExercises(current => [...current, data as Exercise]); setSelectedId(data.id); setDraft(emptyDraft); setCustomName(''); setNotice(`${name} added. Enter its weight, reps, and sets.`);
   }
-  function selectExercise(exercise: Exercise) { setSelectedId(exercise.id); setPicker(false); const last = logs.find(row => row.exercise_id === exercise.id); setDraft(last ? { weight: String(last.weight_kg), reps: String(last.reps), sets: String(last.sets) } : emptyDraft); }
+  function deleteWorkout(row: WorkoutLog) {
+    Alert.alert('Delete workout entry?', 'This removes the selected entry from your progress history.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void removeWorkout(row) },
+    ]);
+  }
+  async function removeWorkout(row: WorkoutLog) {
+    if (!supabase) return;
+    setBusy(true); setNotice(''); setError(false);
+    const { error: deleteError } = await supabase.from('workout_logs').delete().eq('id', row.id);
+    setBusy(false);
+    if (deleteError) { setError(true); setNotice(deleteError.message); return; }
+    setLogs(current => current.filter(item => item.id !== row.id));
+    setNotice('Workout entry deleted.');
+  }
+  function selectExercise(exercise: Exercise) { setSelectedId(exercise.id); setPicker(false); setDraft(emptyDraft); }
 
   return <Page safeTop><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 116 }} showsVerticalScrollIndicator={false}>
     <Title eyebrow="YOUR TRAINING">Progress</Title><Text style={ui.muted}>See your gym attendance and track strength changes over time.</Text>
@@ -96,7 +109,7 @@ export default function Progress() {
           {latest && previous ? <Text style={ui.muted}>Previous session: {formatDay(dayKey(new Date(previous.performed_at)))} · {previous.weight_kg} kg × {previous.reps} × {previous.sets}</Text> : null}
           <View style={styles.inputRow}><NumberInput label="WEIGHT · KG" value={draft.weight} onChangeText={v => setDraft(s => ({ ...s, weight: v }))} decimal/><NumberInput label="REPS" value={draft.reps} onChangeText={v => setDraft(s => ({ ...s, reps: v }))}/><NumberInput label="SETS" value={draft.sets} onChangeText={v => setDraft(s => ({ ...s, sets: v }))}/></View>
           <Action title={busy ? 'Saving…' : 'Save workout'} onPress={() => void saveWorkout()} disabled={busy} secondary/>
-          {history.length ? <View style={{ gap: 8 }}><Text style={ui.label}>RECENT SESSIONS</Text>{history.slice(0, 8).map(row => <View key={row.id} style={styles.historyRow}><Text style={ui.muted}>{formatDay(dayKey(new Date(row.performed_at)))}</Text><Text style={styles.lastSet}>{row.weight_kg} kg × {row.reps} × {row.sets}</Text></View>)}</View> : null}
+          {history.length ? <View style={{ gap: 8 }}><Text style={ui.label}>RECENT SESSIONS</Text>{history.slice(0, 8).map(row => <View key={row.id} style={styles.historyRow}><View style={{ flex: 1 }}><Text style={ui.muted}>{formatDay(dayKey(new Date(row.performed_at)))}</Text><Text style={styles.lastSet}>{row.weight_kg} kg × {row.reps} reps × {row.sets} sets</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Delete workout entry" disabled={busy} onPress={() => deleteWorkout(row)} style={styles.deleteButton}><Text style={styles.deleteText}>Delete</Text></Pressable></View>)}</View> : null}
         </> : <Text style={ui.muted}>The gym has not added exercises yet. You can add your own below.</Text>}
         <View style={styles.divider}/><Text style={ui.strong}>Exercise not listed?</Text><Text style={ui.muted}>Add a personal movement; it uses the same tracking fields.</Text>
         <TextInput value={customName} onChangeText={setCustomName} placeholder="Exercise name" placeholderTextColor="#718398" style={styles.inviteInput}/><TextInput value={customMuscle} onChangeText={setCustomMuscle} placeholder="Muscle group" placeholderTextColor="#718398" style={styles.inviteInput}/><Action title={busy ? 'Saving…' : 'Add exercise'} onPress={() => void addExercise()} disabled={busy} secondary/>
@@ -106,7 +119,7 @@ export default function Progress() {
     <Modal visible={picker} transparent animationType="fade" onRequestClose={() => setPicker(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><View style={ui.row}><Text style={styles.sectionTitle}>Choose exercise</Text><Pressable onPress={() => setPicker(false)}><Text style={styles.monthArrow}>×</Text></Pressable></View><ScrollView style={{ maxHeight: 420 }}>{exercises.map(exercise => <Pressable key={exercise.id} onPress={() => selectExercise(exercise)} style={styles.exerciseOption}><View><Text style={styles.exerciseName}>{exercise.name}</Text><Text style={ui.muted}>{exercise.muscle_group}</Text></View><Text style={styles.monthArrow}>›</Text></Pressable>)}</ScrollView></View></View></Modal>
   </ScrollView></Page>;
 }
-function NumberInput({ label, value, onChangeText, decimal = false }: { label: string; value: string; onChangeText: (value: string) => void; decimal?: boolean }) { return <View style={{ flex: 1, gap: 5 }}><Text style={styles.inputLabel}>{label}</Text><TextInput value={value} onChangeText={onChangeText} keyboardType="decimal-pad" placeholder={decimal ? '0.0' : '0'} placeholderTextColor="#718398" style={styles.input}/></View>; }
+function NumberInput({ label, value, onChangeText, decimal = false }: { label: string; value: string; onChangeText: (value: string) => void; decimal?: boolean }) { return <View style={{ flex: 1, gap: 5 }}><Text style={styles.inputLabel}>{label}</Text><TextInput value={value} onChangeText={onChangeText} keyboardType="decimal-pad" placeholder={decimal ? 'kg' : label.toLowerCase()} placeholderTextColor="#718398" style={styles.input}/></View>; }
 function dayKey(date: Date) { return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`; }
 function pad(value: number) { return String(value).padStart(2, '0'); }
 function formatDay(key: string) { return new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); }
@@ -118,7 +131,7 @@ const styles = {
   dayNumber: { color: colors.ink, fontSize: 12, fontWeight: '600' as const }, dayVisited: { color: colors.accent, fontWeight: '900' as const }, visitDot: { position: 'absolute' as const, bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: colors.accent },
   analysisGrid: { flexDirection: 'row' as const, gap: 10 }, analysisValue: { color: colors.accent, fontSize: 28, fontWeight: '900' as const }, sectionTitle: { color: colors.ink, fontSize: 20, fontWeight: '900' as const }, exerciseName: { color: colors.ink, fontSize: 15, fontWeight: '900' as const }, changeText: { color: colors.accent, fontSize: 12, fontWeight: '900' as const },
   exercisePicker: { flexDirection: 'row' as const, alignItems: 'center' as const, padding: 13, borderRadius: 15, borderWidth: 1, borderColor: colors.line, backgroundColor: 'rgba(255,255,255,0.8)', marginBottom: 10 }, exerciseOption: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'center' as const, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: colors.line },
-  lastSet: { color: colors.ink, fontSize: 12, fontWeight: '800' as const }, historyRow: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, paddingVertical: 7, borderTopWidth: 1, borderColor: colors.line },
+  lastSet: { color: colors.ink, fontSize: 12, fontWeight: '800' as const }, historyRow: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 8, paddingVertical: 7, borderTopWidth: 1, borderColor: colors.line }, deleteButton: { minHeight: 34, justifyContent: 'center' as const, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#fae9e7' }, deleteText: { color: '#9d342d', fontSize: 11, fontWeight: '800' as const },
   inputRow: { flexDirection: 'row' as const, gap: 8 }, inputLabel: { color: colors.muted, fontSize: 9, fontWeight: '900' as const }, input: { height: 43, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.86)', borderWidth: 1, borderColor: colors.line, paddingHorizontal: 10, color: colors.ink, fontSize: 13, fontWeight: '800' as const },
   divider: { height: 1, backgroundColor: colors.line, marginVertical: 5 }, inviteInput: { height: 46, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.88)', borderWidth: 1, borderColor: colors.line, paddingHorizontal: 13, color: colors.ink, fontSize: 13 }, disclaimer: { color: colors.muted, fontSize: 10, lineHeight: 16, textAlign: 'center' as const, paddingHorizontal: 8 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(12,23,19,0.38)', justifyContent: 'center' as const, padding: 22 }, modalCard: { backgroundColor: '#F4FAF3', borderRadius: 24, padding: 18, gap: 12, borderWidth: 1, borderColor: '#fff' },

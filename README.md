@@ -88,6 +88,8 @@ The owner migration grants `omarrafee@gmail.com` owner access if that account al
 
 Use the admin dashboard to add members and issue a 15-minute one-time linking code when connecting a different member account.
 
+The member linking screen is `gymos://link-member` in an installed GymOS app. In Expo Go, open **Home → Link membership** (or **Profile → Link membership**) and enter the 15-minute code from **Admin → Members → Generate code**. The dashboard also displays a `gymos://link-member?code=...` deep link for installed builds.
+
 ## What's implemented
 
 - Email/password authentication for the local admin dashboard; mobile sign-in and account creation use email OTP only.

@@ -43,6 +43,7 @@ export default function Dashboard() {
   const [inbodyForm, setInbodyForm] = useState({ member_id: '', weight: '', height: '', bmi: '', bodyFat: '', fatMass: '', muscle: '', skeletalMuscle: '', water: '', protein: '', minerals: '', waistHip: '', visceral: '', ecw: '', bmr: '', score: '', targetWeight: '', weightControl: '', fatControl: '', muscleControl: '', leanRightArm: '', leanLeftArm: '', leanTrunk: '', leanRightLeg: '', leanLeftLeg: '', fatRightArm: '', fatLeftArm: '', fatTrunk: '', fatRightLeg: '', fatLeftLeg: '', reportNotes: '', visible: true });
   const [classForm, setClassForm] = useState({ title: '', class_type_id: '', trainer_id: '', starts_at: '', ends_at: '', capacity: 16 });
   const [announcement, setAnnouncement] = useState({ title: '', body: '' });
+  const [announcementHours, setAnnouncementHours] = useState(24);
 
   useEffect(() => {
     if (!supabase) return;
@@ -172,7 +173,7 @@ export default function Dashboard() {
     const branch = branches[0];
     if (!supabase || !branch || !announcement.title.trim() || !announcement.body.trim()) return;
     setBusy(true);
-    const { error } = await supabase.from('gym_announcements').insert({ organization_id: branch.organization_id, title: announcement.title.trim(), body: announcement.body.trim(), created_by: session.user.id });
+    const { error } = await supabase.from('gym_announcements').insert({ organization_id: branch.organization_id, title: announcement.title.trim(), body: announcement.body.trim(), created_by: session.user.id, ends_at: new Date(Date.now() + announcementHours * 60 * 60 * 1000).toISOString() });
     setBusy(false);
     setNotice(error ? { kind: 'bad', text: error.message } : { kind: 'good', text: 'Gym announcement published to member accounts.' });
     if (!error) setAnnouncement({ title: '', body: '' });
@@ -261,7 +262,7 @@ export default function Dashboard() {
   async function createLinkCode(memberId: string) {
     if (!supabase) return;
     const { data, error } = await supabase.functions.invoke('create-member-link-code', { body: { member_id: memberId } });
-    setNotice(error ? { kind: 'bad', text: error.message } : { kind: 'good', text: `One-time member code: ${data.code} · Expires in 15 minutes. Share it with the member privately.` });
+    setNotice(error ? { kind: 'bad', text: error.message } : { kind: 'good', text: `One-time member code: ${data.code} · Open gymos://link-member?code=${encodeURIComponent(data.code)} on an installed app, or open Link membership in Expo Go and enter the code. Expires in 15 minutes; share privately.` });
   }
   async function recordManualCheckIn(member: Member) {
     if (!supabase || !member.home_branch_id) return;
@@ -336,7 +337,7 @@ export default function Dashboard() {
         {branches.map(branch => <div className="mini-row" key={branch.id}><span><strong>{branch.name}</strong><small>Maximum people inside</small></span><label>Capacity<input aria-label={`${branch.name} capacity`} type="number" min="1" max="10000" value={branch.capacity ?? ''} onChange={e => setBranches(rows => rows.map(row => row.id === branch.id ? { ...row, capacity: Number(e.target.value) || null } : row))} /></label><button className="button secondary" disabled={busy || !branch.capacity} onClick={() => branch.capacity && void saveBranchCapacity(branch, branch.capacity)}>Save</button></div>)}
       </section>
       <section className="panel table-panel"><h2>Gym announcement</h2><p>Publish an update that appears in the member app for this gym.</p>
-        <form onSubmit={publishAnnouncement} className="form-grid"><label>Title<input required maxLength={120} value={announcement.title} onChange={e => setAnnouncement({ ...announcement, title: e.target.value })} /></label><label>Message<textarea required maxLength={4000} rows={4} value={announcement.body} onChange={e => setAnnouncement({ ...announcement, body: e.target.value })} /></label><button className="button primary" disabled={busy || !branches.length}>{busy ? 'Publishing…' : 'Publish announcement'}</button></form>
+        <form onSubmit={publishAnnouncement} className="form-grid"><label>Title<input required maxLength={120} value={announcement.title} onChange={e => setAnnouncement({ ...announcement, title: e.target.value })} /></label><label>Message<textarea required maxLength={4000} rows={4} value={announcement.body} onChange={e => setAnnouncement({ ...announcement, body: e.target.value })} /></label><label>Show for<select value={announcementHours} onChange={e => setAnnouncementHours(Number(e.target.value))}><option value={1}>1 hour</option><option value={6}>6 hours</option><option value={12}>12 hours</option><option value={24}>1 day</option><option value={72}>3 days</option><option value={168}>7 days</option><option value={720}>30 days</option></select></label><button className="button primary" disabled={busy || !branches.length}>{busy ? 'Publishing…' : 'Publish announcement'}</button></form>
       </section>
       <section className="panel table-panel"><h2>Live membership prices</h2><p>Prices are stored in Supabase and shown in the member app.</p>
         {plans.map(plan => <div className="mini-row" key={plan.id}><span><strong>{plan.name}</strong><small>{plan.duration_days} days · {plan.description}</small></span><label>{plan.currency}<input aria-label={`${plan.name} price`} type="number" min="0" step="1" value={plan.price_minor / 100} onChange={e => setPlans(rows => rows.map(row => row.id === plan.id ? { ...row, price_minor: Math.max(0, Math.round(Number(e.target.value || 0) * 100)) } : row))} /></label><label>Guest passes<input aria-label={`${plan.name} guest passes`} type="number" min="0" max="100" step="1" value={plan.guest_passes_per_period} onChange={e => setPlans(rows => rows.map(row => row.id === plan.id ? { ...row, guest_passes_per_period: Math.max(0, Number(e.target.value || 0)) } : row))} /></label><label>Freeze days<input aria-label={`${plan.name} freeze days`} type="number" min="0" max="365" step="1" value={plan.freeze_days_per_period} onChange={e => setPlans(rows => rows.map(row => row.id === plan.id ? { ...row, freeze_days_per_period: Math.max(0, Number(e.target.value || 0)) } : row))} /></label><button className="button secondary" disabled={busy} onClick={() => void savePlan(plan)}>Save</button></div>)}

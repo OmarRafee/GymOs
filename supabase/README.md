@@ -45,6 +45,8 @@ erDiagram
 | `member_feedback` | Member ratings and notes, visible to the member and authorized gym managers. |
 | `audit_logs` | Administrative changes recorded for review. |
 
+Every business table carries an `organization_id`; branches and member records are scoped to that gym. `organizations.settings` is the per-gym configuration document. The app currently reads `app_name`, `logo_url`, and `primary_color` from it. Owners can also select between gyms they own in the owner workspace. Keep new gym-specific options in this organization scope rather than global constants.
+
 ## Roles and privacy
 
 - `owner` has organization-wide administration, including granting another owner.
@@ -59,6 +61,8 @@ erDiagram
 2. Add foreign keys and checks for valid data, indexes for common member/date lookups, and RLS policies for every new exposed table.
 3. Run `npx supabase db push --remote` from the repository root after authenticating and linking the GymOS project.
 4. Put synthetic sample rows in `seed.sql`. Seed data is for demos only and does not create real Auth users or passwords.
+
+If the app reports a missing table or column, run [`verify_member_app_schema.sql`](./verify_member_app_schema.sql) in Supabase SQL Editor first. Apply pending migrations from this repository; do not create one-off production columns manually.
 
 ## Safe query examples
 
