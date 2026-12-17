@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, usePathname } from 'expo-router';
+import { useSession } from '@/lib/session';
 
 export const colors = {
   ink: '#17251d',
@@ -32,6 +33,7 @@ const menuItems = [
 
 export function Page({ children, safeTop = false }: { children: React.ReactNode; safeTop?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { session } = useSession();
   const pathname = usePathname();
 
   function navigate(href: string) {
@@ -44,15 +46,14 @@ export function Page({ children, safeTop = false }: { children: React.ReactNode;
     <View pointerEvents="none" style={styles.ambientLeft} />
     <View pointerEvents="none" style={styles.ambientBottom} />
     <View style={styles.content}>
-      <View style={styles.navbar}>
-        <Text style={styles.navbarBrand}>GYMOS</Text>
+      {session ? <View style={styles.navbar}>
         <Pressable accessibilityRole="button" accessibilityLabel="Open navigation menu" onPress={() => setMenuOpen(true)} hitSlop={10} style={({ pressed }) => [styles.menuButton, pressed && { opacity: 0.65 }]}>
           <View style={styles.burgerLine} /><View style={styles.burgerLine} /><View style={[styles.burgerLine, { width: 15 }]} />
         </Pressable>
-      </View>
+      </View> : null}
       {children}
     </View>
-    <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+    <Modal visible={Boolean(session) && menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
       <View style={styles.modalRoot}>
         <Pressable accessibilityLabel="Close navigation menu" style={styles.scrim} onPress={() => setMenuOpen(false)} />
         <View style={styles.drawer}>
@@ -125,8 +126,7 @@ export const ui = StyleSheet.create({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas, paddingHorizontal: 14, paddingTop: 5, overflow: 'hidden' },
   content: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center', minWidth: 0, zIndex: 1 },
-  navbar: { height: 42, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2, marginBottom: 3 },
-  navbarBrand: { color: colors.deep, fontSize: 13, fontWeight: '900', letterSpacing: 2.2 },
+  navbar: { height: 42, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 2, marginBottom: 3 },
   menuButton: { width: 43, height: 39, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.78)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.95)', alignItems: 'center', justifyContent: 'center', gap: 4 },
   burgerLine: { width: 20, height: 2.5, borderRadius: 2, backgroundColor: colors.deep },
   modalRoot: { flex: 1, flexDirection: 'row', backgroundColor: 'transparent' },
