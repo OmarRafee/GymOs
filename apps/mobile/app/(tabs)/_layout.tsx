@@ -4,8 +4,6 @@ export default function TabLayout() {
   return <Tabs screenOptions={{
     headerShown: false,
     tabBarStyle: { display: 'none' },
-    swipeEnabled: false,
-    animation: 'fade',
   }}>
     <Tabs.Screen name="index" options={{ title: 'Home' }} />
     <Tabs.Screen name="membership" options={{ title: 'Membership' }} />
