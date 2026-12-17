@@ -55,7 +55,7 @@ export default function InBody() {
     metricChange('Body fat', latest.body_fat_percent, previous.body_fat_percent, ' percentage points'),
     metricChange('Skeletal muscle', latest.skeletal_muscle_mass_kg ?? latest.muscle_mass_kg, previous.skeletal_muscle_mass_kg ?? previous.muscle_mass_kg, 'kg'),
   ].filter(Boolean).join(' · ') : '';
-  return <Page><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+  return <Page><ScrollView horizontal={false} directionalLockEnabled alwaysBounceHorizontal={false} contentContainerStyle={{ gap: 14, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
     <Title eyebrow="YOUR PROGRESS">InBody results</Title><Text style={ui.muted}>Measurements shared by your gym. Your report may include more or fewer fields depending on the InBody model.</Text>
     {error ? <Message error>{error}</Message> : null}
     {loading ? <Card><Text style={ui.muted}>Loading your results…</Text></Card> : rows.length ? rows.map(row => <Card key={row.id}>
