@@ -91,7 +91,7 @@ export default function Progress() {
   }
   function selectExercise(exercise: Exercise) { setSelectedId(exercise.id); setPicker(false); setDraft(emptyDraft); }
 
-  return <Page safeTop><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 116 }} showsVerticalScrollIndicator={false}>
+  return <Page safeTop><ScrollView horizontal={false} directionalLockEnabled alwaysBounceHorizontal={false} contentContainerStyle={{ gap: 14, paddingBottom: 116 }} showsVerticalScrollIndicator={false}>
     <Title eyebrow="YOUR TRAINING">Progress</Title><Text style={ui.muted}>See your gym attendance and track strength changes over time.</Text>
     {notice ? <Message error={error}>{notice}</Message> : null}
     {loading ? <Card><Text style={ui.muted}>Loading your progress…</Text></Card> : !memberId ? <Card><Text style={ui.strong}>Link your gym membership</Text><Text style={ui.muted}>Connect your club account to see attendance and save workout results.</Text><Link href="/link-member" asChild><Action title="Link membership" onPress={() => {}} /></Link></Card> : <>
@@ -116,7 +116,7 @@ export default function Progress() {
       </Card>
       <Text style={styles.disclaimer}>Workout entries are saved to your GymOS member record. Changes are based on the sessions you log.</Text>
     </>}
-    <Modal visible={picker} transparent animationType="fade" onRequestClose={() => setPicker(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><View style={ui.row}><Text style={styles.sectionTitle}>Choose exercise</Text><Pressable onPress={() => setPicker(false)}><Text style={styles.monthArrow}>×</Text></Pressable></View><ScrollView style={{ maxHeight: 420 }}>{exercises.map(exercise => <Pressable key={exercise.id} onPress={() => selectExercise(exercise)} style={styles.exerciseOption}><View><Text style={styles.exerciseName}>{exercise.name}</Text><Text style={ui.muted}>{exercise.muscle_group}</Text></View><Text style={styles.monthArrow}>›</Text></Pressable>)}</ScrollView></View></View></Modal>
+    <Modal visible={picker} transparent animationType="fade" onRequestClose={() => setPicker(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><View style={ui.row}><Text style={styles.sectionTitle}>Choose exercise</Text><Pressable onPress={() => setPicker(false)}><Text style={styles.monthArrow}>×</Text></Pressable></View><ScrollView horizontal={false} directionalLockEnabled alwaysBounceHorizontal={false} style={{ maxHeight: 420 }}>{exercises.map(exercise => <Pressable key={exercise.id} onPress={() => selectExercise(exercise)} style={styles.exerciseOption}><View><Text style={styles.exerciseName}>{exercise.name}</Text><Text style={ui.muted}>{exercise.muscle_group}</Text></View><Text style={styles.monthArrow}>›</Text></Pressable>)}</ScrollView></View></View></Modal>
   </ScrollView></Page>;
 }
 function NumberInput({ label, value, onChangeText, decimal = false }: { label: string; value: string; onChangeText: (value: string) => void; decimal?: boolean }) { return <View style={{ flex: 1, gap: 5 }}><Text style={styles.inputLabel}>{label}</Text><TextInput value={value} onChangeText={onChangeText} keyboardType="decimal-pad" placeholder={decimal ? 'kg' : label.toLowerCase()} placeholderTextColor="#718398" style={styles.input}/></View>; }
