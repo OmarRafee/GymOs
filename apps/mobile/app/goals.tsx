@@ -50,7 +50,7 @@ export default function Goals() {
     setGoals(rows => rows.map(row => row.id === goal.id ? { ...row, status } : row));
   }
 
-  return <Page safeTop><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
+  return <Page safeTop><ScrollView horizontal={false} directionalLockEnabled alwaysBounceHorizontal={false} contentContainerStyle={{ gap: 14, paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
     <Title eyebrow="YOUR TRAINING">My goals</Title><Text style={ui.muted}>Create clear targets, update your progress, and see how close you are to each one.</Text>
     {message ? <Message error={error}>{message}</Message> : null}
     <Card><Text style={ui.strong}>Create a goal</Text><TextInput value={title} onChangeText={setTitle} placeholder="Example: Visit the gym 12 times" style={styles.input}/>
