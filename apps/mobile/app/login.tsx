@@ -9,8 +9,6 @@ type ContactKind = 'email' | 'phone';
 export default function Login() {
   const [contact, setContact] = useState('');
   const [otp, setOtp] = useState('');
-  const [password, setPassword] = useState('');
-  const [passwordMode, setPasswordMode] = useState(false);
   const [step, setStep] = useState<'contact' | 'verify'>('contact');
   const [kind, setKind] = useState<ContactKind>('email');
   const [busy, setBusy] = useState(false);
@@ -81,28 +79,8 @@ export default function Login() {
     router.replace('/(tabs)');
   }
 
-  async function signInWithExistingPassword() {
-    if (!supabase) { showMessage('GymOS is missing its Supabase connection.'); return; }
-    const clean = contact.trim().toLowerCase();
-    const detected = detectKind(clean);
-    if (!detected || !password) { showMessage('Enter your registered email or phone and password.'); return; }
-    setBusy(true); setNotice(''); setError(false);
-    const result = detected === 'email'
-      ? await supabase.auth.signInWithPassword({ email: clean, password })
-      : await supabase.auth.signInWithPassword({ phone: clean, password });
-    if (result.error) { setBusy(false); showMessage(result.error.message); return; }
-    const linked = await supabase.functions.invoke('auto-link-member-account', { body: {} });
-    setBusy(false);
-    if (linked.error || linked.data?.error || !linked.data?.linked) {
-      await supabase.auth.signOut();
-      showMessage('Your account is signed in, but the verified contact does not match one active gym membership. Ask the front desk to check the email or phone on your member record.');
-      return;
-    }
-    router.replace('/(tabs)');
-  }
-
   function editContact() {
-    setStep('contact'); setOtp(''); setPassword(''); setPasswordMode(false); setNotice(''); setError(false);
+    setStep('contact'); setOtp(''); setNotice(''); setError(false);
   }
 
   return <Page><KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -135,17 +113,7 @@ export default function Login() {
             autoComplete="email"
           />
         </View>
-        {passwordMode ? <>
-          <View style={field.container}>
-            <Text style={field.label}>Existing password</Text>
-            <TextInput accessibilityLabel="Existing password" style={field.input} value={password} onChangeText={setPassword} placeholder="Enter your password" placeholderTextColor="#718398" secureTextEntry editable={!busy} />
-          </View>
-          <Action title={busy ? 'Signing in…' : 'Sign in and connect'} onPress={() => void signInWithExistingPassword()} disabled={busy} />
-          <Text onPress={() => { setPasswordMode(false); setPassword(''); setNotice(''); }} style={styles.link}>Use a verification code instead</Text>
-        </> : <>
-          <Action title={busy ? 'Sending code…' : 'Send verification code'} onPress={() => void sendOtp()} disabled={busy} />
-          <Text onPress={() => { setPasswordMode(true); setNotice(''); }} style={styles.link}>Already have a password? Sign in with it</Text>
-        </>}
+        <Action title={busy ? 'Sending code…' : 'Send verification code'} onPress={() => void sendOtp()} disabled={busy} />
       </> : <>
         <View style={field.container}>
           <Text style={field.label}>Verification code</Text>
