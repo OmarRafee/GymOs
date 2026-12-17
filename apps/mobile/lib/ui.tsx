@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, usePathname } from 'expo-router';
 import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
 
 export const colors = {
   ink: '#17251d',
@@ -29,12 +30,26 @@ const menuItems = [
   { label: 'Guest history', detail: 'Your invited guests', href: '/guest-history' },
   { label: 'Feedback', detail: 'Contact the gym team', href: '/feedback' },
   { label: 'Profile', detail: 'Account and sign out', href: '/(tabs)/profile' },
+  { label: 'Owner dashboard', detail: 'Manage your gym', href: '/(tabs)/admin' },
 ] as const;
 
 export function Page({ children, safeTop = false }: { children: React.ReactNode; safeTop?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const { session } = useSession();
+  const [isOwner, setIsOwner] = useState(false);
   const pathname = usePathname();
+
+  useEffect(() => {
+    let active = true;
+    async function checkOwner() {
+      if (!supabase || !session) { setIsOwner(false); return; }
+      const { data } = await supabase.from('organization_users').select('role')
+        .eq('user_id', session.user.id).eq('status', 'active').eq('role', 'owner').limit(1);
+      if (active) setIsOwner(Boolean(data?.length));
+    }
+    void checkOwner();
+    return () => { active = false; };
+  }, [session?.user.id]);
 
   function navigate(href: string) {
     setMenuOpen(false);
@@ -61,7 +76,7 @@ export function Page({ children, safeTop = false }: { children: React.ReactNode;
             <View><Text style={styles.drawerEyebrow}>YOUR GYM COMPANION</Text><Text style={styles.drawerTitle}>GymOS</Text></View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={() => setMenuOpen(false)} style={styles.closeButton}><Text style={styles.closeText}>×</Text></Pressable>
           </View>
-          {menuItems.map(item => {
+          {menuItems.filter(item => item.href !== '/(tabs)/admin' || isOwner).map(item => {
             const active = pathname === item.href || (item.href === '/(tabs)' && pathname === '/');
             return <Pressable key={item.href} onPress={() => navigate(item.href)} style={({ pressed }) => [styles.menuItem, active && styles.menuItemActive, pressed && { opacity: 0.65 }]}>
               <View style={{ flex: 1, gap: 3 }}><Text style={[styles.menuLabel, active && styles.menuLabelActive]}>{item.label}</Text><Text style={styles.menuDetail}>{item.detail}</Text></View>
