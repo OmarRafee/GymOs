@@ -136,7 +136,7 @@ export default function Login() {
       </>}
 
       {notice ? <Message error={error}>{notice}</Message> : null}
-      <Text style={styles.secureNote}>🔒 Only a verified email or phone can claim a matching gym record. No staff linking code is needed.</Text>
+      <Text style={styles.secureNote}>🔒 Only a verified email or phone can claim a matching gym record. One active device session per member; a new sign-in replaces the previous one.</Text>
     </View>
 
     <View style={styles.footer}>
