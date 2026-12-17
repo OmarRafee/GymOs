@@ -128,7 +128,7 @@ export default function Login() {
             onChangeText={setContact}
             placeholder="you@example.com or +2010XXXXXXXX"
             placeholderTextColor="#718398"
-            keyboardType="email-address"
+            keyboardType={contact.trim().startsWith("+") ? "phone-pad" : "email-address"}
             autoCapitalize="none"
             autoCorrect={false}
             editable={!busy}
