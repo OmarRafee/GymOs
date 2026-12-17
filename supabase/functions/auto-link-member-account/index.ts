@@ -75,6 +75,8 @@ Deno.serve(async (req) => {
   const member = [...matches.values()][0];
   if (member.status !== 'active') return reply(403, { error: 'MEMBER_NOT_ACTIVE' });
 
+  const method = email && phone ? 'verified_email_and_phone' : email ? 'verified_email_otp' : 'verified_phone_otp';
+
   const { data: links, error: linkError } = await admin.from('member_user_links')
     .select('id,member_id,user_id').eq('organization_id', member.organization_id).is('revoked_at', null)
     .or(`member_id.eq.${member.id},user_id.eq.${user.id}`).limit(2);
@@ -83,7 +85,7 @@ Deno.serve(async (req) => {
     const existing = links.find(row => row.member_id === member.id && row.user_id === user.id);
     if (existing && links.length === 1) {
       const { error: sessionUpdateError } = await admin.from('member_user_links')
-        .update({ active_session_id: sessionId, verified_at: new Date().toISOString() })
+        .update({ active_session_id: sessionId, verified_at: new Date().toISOString(), link_method: method })
         .eq('id', existing.id);
       if (sessionUpdateError) return reply(500, { error: 'SESSION_BINDING_FAILED' });
       return reply(200, { linked: true, already_linked: true, single_session: true });
@@ -91,7 +93,6 @@ Deno.serve(async (req) => {
     return reply(409, { error: 'MEMBER_OR_ACCOUNT_ALREADY_LINKED' });
   }
 
-  const method = email && phone ? 'verified_email_and_phone' : email ? 'verified_email_otp' : 'verified_phone_otp';
   const { error: insertError } = await admin.from('member_user_links').insert({
     organization_id: member.organization_id,
     member_id: member.id,
