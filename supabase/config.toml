@@ -39,3 +39,6 @@ verify_jwt = true
 
 [functions.manage-coaches]
 verify_jwt = true
+
+[functions.admin-reset-member-password]
+verify_jwt = true
