@@ -33,3 +33,9 @@ verify_jwt = true
 
 [functions.check-in]
 verify_jwt = true
+
+[functions.auto-link-member-account]
+verify_jwt = true
+
+[functions.manage-coaches]
+verify_jwt = true
