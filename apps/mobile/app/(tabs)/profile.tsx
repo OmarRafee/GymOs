@@ -77,7 +77,7 @@ export default function Profile() {
     .map((part: string) => part[0]?.toUpperCase()).join('') || 'G';
 
   return <Page safeTop>
-    <ScrollView contentContainerStyle={{ gap: 15, paddingBottom: 112 }} showsVerticalScrollIndicator={false}>
+    <ScrollView horizontal={false} directionalLockEnabled alwaysBounceHorizontal={false} contentContainerStyle={{ gap: 15, paddingBottom: 112 }} showsVerticalScrollIndicator={false}>
       <Title eyebrow="YOUR ACCOUNT">Profile</Title>
       {error ? <Message error>{error}</Message> : null}
       {loading ? <Card><Loading /></Card> : <>
