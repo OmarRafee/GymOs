@@ -91,7 +91,7 @@ export default function Membership() {
   const date = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   const freezeRemaining = (membershipId: string, allowance: number) => Math.max(0, allowance - events.filter(event => event.membership_id === membershipId && event.event_type === 'frozen').reduce((total, event) => total + Number(event.metadata?.days ?? 0), 0));
 
-  return <Page safeTop><ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+  return <Page safeTop><ScrollView horizontal={false} directionalLockEnabled alwaysBounceHorizontal={false} contentContainerStyle={{ gap: 14, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
     <Title eyebrow="YOUR MEMBERSHIP">Plan & history</Title>
     {error ? <Message error>{error}</Message> : null}
     {message ? <Message>{message}</Message> : null}
