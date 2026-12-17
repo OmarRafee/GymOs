@@ -1,30 +1,40 @@
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
 import { router } from 'expo-router';
+import { Text, View } from 'react-native';
 import { supabase } from '@/lib/supabase';
-import { Action, Card, Field, Message, Page, Title, ui } from '@/lib/ui';
+import { useSession } from '@/lib/session';
+import { Action, Message, Page, Title, ui } from '@/lib/ui';
 
 export default function LinkMember() {
-  const params = useLocalSearchParams<{ code?: string }>();
-  const [code, setCode] = useState(''); const [message, setMessage] = useState('');
-  const [error, setError] = useState(false); const [busy, setBusy] = useState(false);
-  useEffect(() => { if (params.code) setCode(String(params.code).toUpperCase()); }, [params.code]);
-  async function link() {
-    if (!supabase) { setError(true); setMessage('Set the Supabase app environment first.'); return; }
-    if (!code.trim()) { setError(true); setMessage('Enter the one-time code from the gym.'); return; }
-    setBusy(true); setMessage(''); setError(false);
-    const { error: linkError } = await supabase.rpc('link_member_with_code', { p_code: code.trim().toUpperCase() });
-    setBusy(false); setError(Boolean(linkError));
-    setMessage(linkError?.message ?? 'Your gym membership is linked. Return to Home to see your gym data.');
-    if (!linkError) router.replace('/(tabs)');
+  const { session, loading } = useSession();
+  const [message, setMessage] = useState('Checking your verified account details…');
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function linkAutomatically() {
+    if (!supabase || !session) return;
+    setBusy(true); setError(false); setMessage('Matching your verified email or phone to your gym membership…');
+    const { data, error: linkError } = await supabase.functions.invoke('auto-link-member-account', { body: {} });
+    setBusy(false);
+    if (linkError || data?.error || !data?.linked) {
+      setError(true);
+      setMessage('We could not find one active gym membership matching your verified email or phone. Make sure the gym has saved the same contact details on your member record, then try again.');
+      return;
+    }
+    setMessage('Your gym membership is connected. Opening your account…');
+    router.replace('/(tabs)');
   }
+
+  useEffect(() => {
+    if (loading) return;
+    if (!session) { router.replace('/login'); return; }
+    void linkAutomatically();
+  }, [loading, session?.user.id]);
+
   return <Page safeTop><View style={{ gap: 14 }}>
-    <Title eyebrow="ACCOUNT LINKING">Connect your gym</Title>
-    <Text style={ui.muted}>Use a one-time code created by gym staff. It expires after 15 minutes and can only be used once.</Text>
-    <Card><Text style={ui.strong}>Where to get a test code</Text><Text style={ui.muted}>Ask the gym owner or receptionist to open the local admin dashboard, choose Members, and press Generate code beside your demo member. Sign in with the same email in GymOS, paste the code below, then tap Link membership.</Text></Card>
-    {message ? <Message error={error}>{message}</Message> : null}
-    <Field label="One-time gym code" value={code} onChangeText={setCode} placeholder="Paste code from the gym" />
-    <Action title={busy ? 'Linking…' : 'Link membership'} onPress={() => void link()} disabled={busy} />
+    <Title eyebrow="AUTOMATIC ACCOUNT LINKING">Connect your gym</Title>
+    <Text style={ui.muted}>GymOS securely matches the verified email or phone on your account with the contact details saved by your gym. Staff do not need to generate or share a linking code.</Text>
+    <Message error={error}>{message}</Message>
+    {error ? <Action title={busy ? 'Checking…' : 'Try again'} onPress={() => void linkAutomatically()} disabled={busy || loading || !session} /> : null}
   </View></Page>;
 }
