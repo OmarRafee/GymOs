@@ -18,7 +18,9 @@ export default function LinkMember() {
     setBusy(false);
     if (linkError || data?.error || !data?.linked) {
       setError(true);
-      setMessage('We could not find one active gym membership matching your verified email or phone. Make sure the gym has saved the same contact details on your member record, then try again.');
+      setMessage(data?.error === 'RECENT_CONTACT_OTP_REQUIRED'
+        ? 'For security, this session needs a fresh verification. Sign out, then sign in again with the code sent to your email or phone.'
+        : 'We could not find one active gym membership matching your verified email or phone. Make sure the gym has saved the same contact details on your member record, then try again.');
       return;
     }
     setMessage('Your gym membership is connected. Opening your account…');
