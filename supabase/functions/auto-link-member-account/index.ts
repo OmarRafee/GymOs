@@ -46,6 +46,10 @@ Deno.serve(async (req) => {
     nowSeconds - item.timestamp <= 10 * 60
   );
   if (!recentVerifiedChallenge) return reply(403, { error: 'RECENT_CONTACT_OTP_REQUIRED' });
+  const sessionId = typeof claims.session_id === 'string' ? claims.session_id : '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
+    return reply(401, { error: 'INVALID_SESSION_ID' });
+  }
 
   const email = user.email_confirmed_at && user.email ? user.email.trim().toLowerCase() : '';
   const phone = user.phone_confirmed_at && user.phone ? digits(user.phone) : '';
@@ -77,7 +81,13 @@ Deno.serve(async (req) => {
   if (linkError) return reply(500, { error: 'LINK_STATUS_CHECK_FAILED' });
   if (links?.length) {
     const existing = links.find(row => row.member_id === member.id && row.user_id === user.id);
-    if (existing && links.length === 1) return reply(200, { linked: true, already_linked: true });
+    if (existing && links.length === 1) {
+      const { error: sessionUpdateError } = await admin.from('member_user_links')
+        .update({ active_session_id: sessionId, verified_at: new Date().toISOString() })
+        .eq('id', existing.id);
+      if (sessionUpdateError) return reply(500, { error: 'SESSION_BINDING_FAILED' });
+      return reply(200, { linked: true, already_linked: true, single_session: true });
+    }
     return reply(409, { error: 'MEMBER_OR_ACCOUNT_ALREADY_LINKED' });
   }
 
@@ -86,6 +96,7 @@ Deno.serve(async (req) => {
     organization_id: member.organization_id,
     member_id: member.id,
     user_id: user.id,
+    active_session_id: sessionId,
     verified_at: new Date().toISOString(),
     link_method: method,
   });
